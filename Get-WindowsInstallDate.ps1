@@ -1,3 +1,5 @@
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
     Gets Windows installation date using multiple methods.
@@ -17,22 +19,22 @@
     System.DateTime
 
 .NOTES
-    Author:     Christian Kumpfmueller
-    Date:       2024-12-05
+    Author:     Christian Kumpfmueller, Claude Sonnet 4.6 High
+    Date:       2025-12-05
     Changelog:  v1.0 - Initial version
 #>
 
 function Get-WindowsInstallDate {
     # Method 1: Try to get date from registry
     try {
-        $regPath = 'HKLM:\System\Setup\Source*'
-        if (Test-Path $regPath) {
-            $regDate = Get-ItemProperty -Path Registry::HKEY_LOCAL_MACHINE\SYSTEM\Setup\Source* |
+        $RegPath = "HKLM:\System\Setup\Source*"
+        if (Test-Path $RegPath) {
+            $RegDate = Get-ItemProperty -Path Registry::HKEY_LOCAL_MACHINE\SYSTEM\Setup\Source* |
                 Select-Object -ExpandProperty InstallDate |
                 Sort-Object -Descending |
                 Select-Object -First 1
-            
-            return ([datetime]'1970-01-01').AddSeconds($regDate)  # Convert from Unix timestamp
+
+            return ([datetime]"1970-01-01").AddSeconds($RegDate)  # Convert from Unix timestamp
         }
     }
     catch {
@@ -41,8 +43,8 @@ function Get-WindowsInstallDate {
 
     # Method 2: Use CIM/WMI query
     try {
-        $cimDate = (Get-CimInstance Win32_OperatingSystem).InstallDate
-        if ($cimDate) { return $cimDate }
+        $CimDate = (Get-CimInstance Win32_OperatingSystem).InstallDate
+        if ($CimDate) { return $CimDate }
     }
     catch {
         Write-Debug "CIM method failed: $_"
@@ -50,21 +52,23 @@ function Get-WindowsInstallDate {
 
     # Method 3: Parse systeminfo command output
     try {
-        $sysInfo = systeminfo | Select-String "Original Install Date"
-        if ($sysInfo -match '\d{2}/\d{2}/\d{4}') {
+        $SysInfo = systeminfo | Select-String "Original Install Date"
+        if ($SysInfo -match "\d{1,2}/\d{1,2}/\d{4}") {
             return [datetime]$matches[0]
         }
     }
     catch {
-        throw "Failed to retrieve Windows install date using all available methods"
+        Write-Debug "Systeminfo method failed: $_"
     }
+
+    throw "Failed to retrieve Windows install date using all available methods"
 }
 
-# Main execution block
+# Execution Example
 try {
-    $installDate = Get-WindowsInstallDate
-    Write-Host "Windows Installation Date: $($installDate.ToString('yyyy-MM-dd'))" -ForegroundColor Green
+    $InstallDate = Get-WindowsInstallDate
+    Write-Host "[INFO] Windows Installation Date: $($InstallDate.ToString("yyyy-MM-dd"))" -ForegroundColor Green
 }
 catch {
-    Write-Host "Error: $_" -ForegroundColor Red
+    Write-Host "[ERROR] $_" -ForegroundColor Red
 }
