@@ -58,8 +58,12 @@ Set-DwordRegistryValue -Path $RuntimeDataCollPath -Name "AllowTelemetry" -Value 
 
 # --- Windows Update / Preview Builds ---
 $WuPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
-Set-DwordRegistryValue -Path $WuPath -Name "ManagePreviewBuilds" -Value 1
+# Value 2 = enable preview builds. Value 1 would instead stop flighting once
+# the next public release is available, which prevents automatic enrollment.
+Set-DwordRegistryValue -Path $WuPath -Name "ManagePreviewBuilds" -Value 2
 Set-DwordRegistryValue -Path $WuPath -Name "BranchReadinessLevel" -Value $BranchLevel
+Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdates" -Value 1
+Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdatesPeriodInDays" -Value 0
 
 # Surface the Insider option in Settings on builds that still check PreviewBuilds policy.
 $PreviewBuildsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PreviewBuilds"
