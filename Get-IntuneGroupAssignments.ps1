@@ -1,165 +1,174 @@
+#Requires -Version 5.1
 <#
 .SYNOPSIS
     Shows all Intune assignments for an Entra ID group.
 
 .NOTES
-    Author:     Christian Kumpfmueller, special credits to https://timmyit.com/2023/10/09/get-all-assigned-intune-policies-and-apps-from-a-microsoft-entra-group/
-    Date:       2024-04-16
-    Changelog:  v1.0 - Initial version, will ask for Group Name with Read-Host
-                v1.1 - Updated to new Microsoft.Graph cmdlets
-                v1.2 - Optimized formatting, comments and output
+    Author:     Christian Kumpfmueller, Claude Sonnet 4.6 High
+    Credits:    https://timmyit.com/2023/10/09/get-all-assigned-intune-policies-and-apps-from-a-microsoft-entra-group/
+    Date:       2026-06-18
+    Changelog:  v1.0 - Initial version
 #>
 
-# Please specify the name of the group for which we want to check its assignments
-$GroupName = Read-Host "Please enter Group Name"
+$GroupName = Read-Host 'Please enter Group Name'
 
-# Define required modules
+# --- Module Installation ---
 $RequiredModules = @(
-  "Microsoft.Graph.DeviceManagement",
-  "Microsoft.Graph.Groups"
+    'Microsoft.Graph.DeviceManagement',
+    'Microsoft.Graph.Groups'
 )
 
-# Install required modules
 foreach ($Module in $RequiredModules) {
-  if (!(Get-Module -ListAvailable -Name $Module)) {
-    Write-Host "[INFO] Installing required module: $Module"
-    Install-Module -Name $Module -Force -AllowClobber
+    if (-not (Get-Module -ListAvailable -Name $Module)) {
+        Write-Host "[INFO] Installing module: $Module" -ForegroundColor Yellow
+        Install-Module -Name $Module -Force -AllowClobber
+        Write-Host "[INFO] Installed module: $Module" -ForegroundColor Yellow
+    }
     Import-Module -Name $Module -Force
-    Write-Host "[INFO] Installed required module: $Module"
-  }
-  else {
-    Import-Module -Name $Module -Force
-    Write-Host "[INFO] Required module already installed: $Module"
-  }
 }
 
-# Connect to Graph
-Write-Host "[INFO] Connecting to Microsoft Graph: Please check authentication window" -ForegroundColor Yellow
-Connect-MgGraph -Scopes Group.Read.All, DeviceManagementManagedDevices.Read.All, DeviceManagementServiceConfig.Read.All, DeviceManagementApps.Read.All, DeviceManagementConfiguration.Read.All, DeviceManagementConfiguration.ReadWrite.All, DeviceManagementApps.ReadWrite.All -NoWelcome
+# --- Connect to Microsoft Graph ---
+try {
+    Write-Host '[INFO] Connecting to Microsoft Graph - please check for an authentication window.' -ForegroundColor Yellow
+    Connect-MgGraph -Scopes @(
+        'Group.Read.All',
+        'DeviceManagementManagedDevices.Read.All',
+        'DeviceManagementServiceConfig.Read.All',
+        'DeviceManagementApps.Read.All',
+        'DeviceManagementConfiguration.Read.All'
+    ) -NoWelcome
+    Write-Host '[INFO] Connected to Microsoft Graph.' -ForegroundColor Green
+}
+catch {
+    Write-Host "[ERROR] Failed to connect to Microsoft Graph: $_" -ForegroundColor Red
+    exit
+}
+
 $Group = Get-MgGroup -Filter "DisplayName eq '$GroupName'"
-
-### Device Compliance Policy
-$Resource = "deviceManagement/deviceCompliancePolicies"
-$graphApiVersion = "Beta"
-$uri = "https://graph.microsoft.com/$graphApiVersion/$($Resource)?`$expand=Assignments"
-$AllDCPId = (Invoke-MgGraphRequest -Method GET -Uri $uri).Value | Where-Object { $_.assignments.target.groupId -match $Group.id }
-
-Write-Host "Following Device Compliance Policies has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
-foreach ($DCPId in $AllDCPId) {
-  Write-Host "$($DCPId.DisplayName)" -ForegroundColor Yellow
+if (-not $Group) {
+    Write-Host "[ERROR] Group '$GroupName' not found." -ForegroundColor Red
+    try { Disconnect-MgGraph | Out-Null } catch {}
+    return
+}
+if ($Group.Count -gt 1) {
+    Write-Host "[ERROR] Found $($Group.Count) groups matching '$GroupName'. Please use a unique name." -ForegroundColor Red
+    try { Disconnect-MgGraph | Out-Null } catch {}
+    return
 }
 
-# Applications 
-$Resource = "deviceAppManagement/mobileApps"
-$graphApiVersion = "Beta"
-$uri = "https://graph.microsoft.com/$graphApiVersion/$($Resource)?`$expand=Assignments"
-$Apps = (Invoke-MgGraphRequest -Method GET -Uri $uri).Value | Where-Object { $_.assignments.target.groupId -match $Group.id }
+# --- Device Compliance Policies ---
+$Policies = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceManagement/deviceCompliancePolicies?$expand=Assignments').Value |
+    Where-Object { $_.assignments.target.groupId -contains $Group.Id }
 
-Write-Host "Following Apps has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+Write-Host "`nDevice Compliance Policies assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+if ($Policies.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
+foreach ($Policy in $Policies) {
+    Write-Host "  $($Policy.DisplayName)" -ForegroundColor Yellow
+}
+
+# --- Applications ---
+# $select reduces payload size — mobileApps is the largest endpoint in this script
+$Apps = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,displayName&$expand=Assignments').Value |
+    Where-Object { $_.assignments.target.groupId -contains $Group.Id }
+
+Write-Host "`nApplications assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+if ($Apps.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
 foreach ($App in $Apps) {
-  Write-Host "$($App.DisplayName)" -ForegroundColor Yellow
+    Write-Host "  $($App.DisplayName)" -ForegroundColor Yellow
 }
 
-# Application Configurations (App Configs)
-$Resource = "deviceAppManagement/targetedManagedAppConfigurations"
-$graphApiVersion = "Beta"
-$uri = "https://graph.microsoft.com/$graphApiVersion/$($Resource)?`$expand=Assignments"
-$AppConfigs = (Invoke-MgGraphRequest -Method GET -Uri $uri).Value | Where-Object { $_.assignments.target.groupId -match $Group.id }
+# --- App Configuration Policies ---
+$AppConfigs = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceAppManagement/targetedManagedAppConfigurations?$expand=Assignments').Value |
+    Where-Object { $_.assignments.target.groupId -contains $Group.Id }
 
-Write-Host "Following App Configuration has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+Write-Host "`nApp Configuration Policies assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+if ($AppConfigs.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
 foreach ($AppConfig in $AppConfigs) {
-  Write-Host "$($AppConfig.DisplayName)" -ForegroundColor Yellow
+    Write-Host "  $($AppConfig.DisplayName)" -ForegroundColor Yellow
 }
 
-## App protection policies
-$AppProtURIs = @{
-  iosManagedAppProtections                = "https://graph.microsoft.com/beta/deviceAppManagement/iosManagedAppProtections?`$expand=Assignments"
-  androidManagedAppProtections            = "https://graph.microsoft.com/beta/deviceAppManagement/androidManagedAppProtections?`$expand=Assignments"
-  windowsManagedAppProtections            = "https://graph.microsoft.com/beta/deviceAppManagement/windowsManagedAppProtections?`$expand=Assignments"
-  mdmWindowsInformationProtectionPolicies = "https://graph.microsoft.com/beta/deviceAppManagement/mdmWindowsInformationProtectionPolicies?`$expand=Assignments"
+# --- App Protection Policies ---
+$AppProtectionUris = [ordered]@{
+    'iOS App Protection'             = 'https://graph.microsoft.com/beta/deviceAppManagement/iosManagedAppProtections?$expand=Assignments'
+    'Android App Protection'         = 'https://graph.microsoft.com/beta/deviceAppManagement/androidManagedAppProtections?$expand=Assignments'
+    'Windows App Protection'         = 'https://graph.microsoft.com/beta/deviceAppManagement/windowsManagedAppProtections?$expand=Assignments'
+    'Windows Information Protection' = 'https://graph.microsoft.com/beta/deviceAppManagement/mdmWindowsInformationProtectionPolicies?$expand=Assignments'
 }
 
-$graphApiVersion = "Beta"
+foreach ($Entry in $AppProtectionUris.GetEnumerator()) {
+    $MatchedPolicies = (Invoke-MgGraphRequest -Method GET -Uri $Entry.Value -ErrorAction SilentlyContinue).Value |
+        Where-Object { $_.assignments.target.groupId -contains $Group.Id }
 
-$AllAppProt = $null
-foreach ($url in $AppProtURIs.GetEnumerator()) {
-  $AllAppProt = (Invoke-MgGraphRequest -Method GET -Uri $url.value).Value | Where-Object { $_.assignments.target.groupId -match $Group.id } -ErrorAction SilentlyContinue
-  Write-Host "Following App Protection / "$($url.name)" has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
-  
-  foreach ($AppProt in $AllAppProt) {
-    Write-Host "$($AppProt.DisplayName)" -ForegroundColor Yellow
-  }
-} 
-
-# Device Configuration
-$DCURIs = @{
-  ConfigurationPolicies     = "https://graph.microsoft.com/beta/deviceManagement/configurationPolicies?`$expand=Assignments"
-  DeviceConfigurations      = "https://graph.microsoft.com/beta/deviceManagement/deviceConfigurations?`$expand=Assignments"
-  GroupPolicyConfigurations = "https://graph.microsoft.com/beta/deviceManagement/groupPolicyConfigurations?`$expand=Assignments"
-  mobileAppConfigurations   = "https://graph.microsoft.com/beta/deviceAppManagement/mobileAppConfigurations?`$expand=Assignments"
-}
-  
-$AllDC = $null
-foreach ($url in $DCURIs.GetEnumerator()) {
-  $AllDC = (Invoke-MgGraphRequest -Method GET -Uri $url.value).Value | Where-Object { $_.assignments.target.groupId -match $Group.id } -ErrorAction SilentlyContinue
-  Write-Host "Following Device Configuration / "$($url.name)" has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
-    
-  foreach ($DCs in $AllDC) {
-    #If statement because ConfigurationPolicies does not contain DisplayName. 
-    if ($($null -ne $DCs.displayName)) { 
-      Write-Host "$($DCs.DisplayName)" -ForegroundColor Yellow
-    } 
-    else {
-      Write-Host "$($DCs.Name)" -ForegroundColor Yellow
-    } 
-  }
-} 
-
-### Remediation scripts 
-$uri = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts"
-$REMSC = Invoke-MgGraphRequest -Method GET -Uri $uri
-$AllREMSC = $REMSC.value 
-Write-Host "Following Remediation Script has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
- 
-foreach ($Script in $AllREMSC) {
-  $SCRIPTAS = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/$($Script.Id)/assignments").value 
-
-  if ($SCRIPTAS.target.groupId -match $Group.Id) {
-    Write-Host "$($Script.DisplayName)" -ForegroundColor Yellow
-  }
+    Write-Host "`n$($Entry.Key) assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+    if ($MatchedPolicies.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
+    foreach ($Policy in $MatchedPolicies) {
+        Write-Host "  $($Policy.DisplayName)" -ForegroundColor Yellow
+    }
 }
 
-### Platform Scrips / Device Management 
-$Resource = "deviceManagement/deviceManagementScripts"
-$graphApiVersion = "Beta"
-$uri = "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts"
-$PSSC = Invoke-MgGraphRequest -Method GET -Uri $uri
-$AllPSSC = $PSSC.value
-Write-Host "Following Platform Scripts / Device Management scripts has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
-
-foreach ($Script in $AllPSSC) {
-  $SCRIPTAS = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$($Script.Id)/assignments").value 
-
-  if ($SCRIPTAS.target.groupId -match $Group.Id) {
-    Write-Host "$($Script.DisplayName)" -ForegroundColor Yellow
-  }
+# --- Device Configuration ---
+$DeviceConfigUris = [ordered]@{
+    'Settings Catalog Policies'   = 'https://graph.microsoft.com/beta/deviceManagement/configurationPolicies?$expand=Assignments'
+    'Device Configurations'       = 'https://graph.microsoft.com/beta/deviceManagement/deviceConfigurations?$expand=Assignments'
+    'Group Policy Configurations' = 'https://graph.microsoft.com/beta/deviceManagement/groupPolicyConfigurations?$expand=Assignments'
+    'Mobile App Configurations'   = 'https://graph.microsoft.com/beta/deviceAppManagement/mobileAppConfigurations?$expand=Assignments'
 }
 
-### Windows Autopilot profiles
-$Resource = "deviceManagement/windowsAutopilotDeploymentProfiles"
-$graphApiVersion = "Beta"
-$uri = "https://graph.microsoft.com/$graphApiVersion/$($Resource)?`$expand=Assignments"
-$Response = Invoke-MgGraphRequest -Method GET -Uri $uri
-$AllObjects = $Response.value
-Write-Host "Following Autopilot Profiles has been assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+foreach ($Entry in $DeviceConfigUris.GetEnumerator()) {
+    $Configs = (Invoke-MgGraphRequest -Method GET -Uri $Entry.Value -ErrorAction SilentlyContinue).Value |
+        Where-Object { $_.assignments.target.groupId -contains $Group.Id }
 
-foreach ($Script in $AllObjects) {
-  $APProfile = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeploymentProfiles/$($Script.Id)/assignments").value 
-
-  if ($APProfile.target.groupId -match $Group.Id) {
-    Write-Host "$($Script.DisplayName)" -ForegroundColor Yellow
-  }
+    Write-Host "`n$($Entry.Key) assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+    if ($Configs.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
+    foreach ($Config in $Configs) {
+        # Settings Catalog policies expose 'name' instead of 'displayName'
+        Write-Host "  $(if ($null -ne $Config.DisplayName) { $Config.DisplayName } else { $Config.Name })" -ForegroundColor Yellow
+    }
 }
 
-# Close Graph connection
-Disconnect-Graph | Out-Null
+# --- Remediation Scripts ---
+$AllRemediationScripts = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts').Value
+
+Write-Host "`nRemediation Scripts assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+$FoundAny = $false
+foreach ($Script in $AllRemediationScripts) {
+    $Assignments = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/$($Script.Id)/assignments").Value
+    if ($Assignments.target.groupId -contains $Group.Id) {
+        Write-Host "  $($Script.DisplayName)" -ForegroundColor Yellow
+        $FoundAny = $true
+    }
+}
+if (-not $FoundAny) { Write-Host '  (none)' -ForegroundColor DarkGray }
+
+# --- Platform Scripts (PowerShell / Shell) ---
+$AllPlatformScripts = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts').Value
+
+Write-Host "`nPlatform Scripts assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+$FoundAny = $false
+foreach ($Script in $AllPlatformScripts) {
+    $Assignments = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$($Script.Id)/assignments").Value
+    if ($Assignments.target.groupId -contains $Group.Id) {
+        Write-Host "  $($Script.DisplayName)" -ForegroundColor Yellow
+        $FoundAny = $true
+    }
+}
+if (-not $FoundAny) { Write-Host '  (none)' -ForegroundColor DarkGray }
+
+# --- Windows Autopilot Deployment Profiles ---
+$AllAutopilotProfiles = (Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeploymentProfiles?$expand=Assignments').Value |
+    Where-Object { $_.assignments.target.groupId -contains $Group.Id }
+
+Write-Host "`nAutopilot Deployment Profiles assigned to: $($Group.DisplayName)" -ForegroundColor Cyan
+if ($AllAutopilotProfiles.Count -eq 0) { Write-Host '  (none)' -ForegroundColor DarkGray }
+foreach ($Profile in $AllAutopilotProfiles) {
+    Write-Host "  $($Profile.DisplayName)" -ForegroundColor Yellow
+}
+
+# --- Disconnect from Microsoft Graph ---
+try {
+    Disconnect-MgGraph | Out-Null
+    Write-Host '[INFO] Disconnected from Microsoft Graph.' -ForegroundColor Green
+}
+catch {
+    Write-Host "[ERROR] Failed to disconnect from Microsoft Graph: $_" -ForegroundColor Red
+}
