@@ -1,0 +1,3 @@
+#!/bin/sh
+# Skip once with: git commit --no-verify
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tests/Invoke-Tests.ps1

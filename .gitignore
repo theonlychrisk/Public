@@ -1,0 +1,28 @@
+# Test results
+testResults.xml
+coverage.xml
+
+# Logs and transcripts
+*.log
+PowerShell_transcript.*.txt
+
+# Exports that may contain tenant data
+*.csv
+*.xlsx
+
+# Secrets and certificates
+.env
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Editor and OS files
+.vscode/
+.vs/
+*.code-workspace
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
+*~

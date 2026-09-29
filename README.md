@@ -1,22 +1,47 @@
 # PowerShell Scripts ⚡
 
-**Welcome to my personal PowerShell repository!**
+[![Test](https://github.com/theonlychrisk/Public/actions/workflows/test.yml/badge.svg)](https://github.com/theonlychrisk/Public/actions/workflows/test.yml)
 
-This repository contains a curated collection of PowerShell scripts that I have developed to streamline my daily tasks and projects.
+A collection of PowerShell scripts for Microsoft 365, Intune and Windows administration that I use in my daily work. Shared here as a backup and for anyone who finds them useful.
 
-## Purpose of this Repository
+## Scripts
 
-- **Backup:** Serves as a secure backup for my scripts.
-- **Community:** Aims to provide valuable resources for fellow PowerShell enthusiasts.
+| Script | Description | Requirements |
+|--------|-------------|--------------|
+| [Disable-M365SelfService.ps1](Disable-M365SelfService.ps1) | Disables Self-Service Purchase for all Microsoft 365 products. | Global or Billing Administrator; `MSCommerce` module |
+| [Enable-WindowsInsiderBuilds.ps1](Enable-WindowsInsiderBuilds.ps1) | Enables Windows Insider builds and configures the Dev, Beta or Release Preview channel. Supports `-WhatIf`. | Local administrator |
+| [Get-IntuneGroupAssignments.ps1](Get-IntuneGroupAssignments.ps1) | Lists all Intune policies, apps, scripts and Autopilot profiles assigned to an Entra ID group, including exclusions. | Intune read permissions; `Microsoft.Graph.Authentication` and `Microsoft.Graph.Groups` modules |
+| [Get-WindowsInstallDate.ps1](Get-WindowsInstallDate.ps1) | Shows the original Windows installation date, even after feature updates. | None |
+| [Update-ModulesAndCleanup.ps1](Update-ModulesAndCleanup.ps1) | Updates installed PowerShell modules and removes older duplicate versions. Supports `-WhatIf`. | Local administrator for modules in the `AllUsers` scope |
 
-## How to Use These Scripts
+Missing modules are installed automatically for the current user.
 
-Most scripts are self-explanatory and are accompanied by detailed comments. Please review the specific requirements and dependencies for each script before use.
+## Usage
+
+All scripts target Windows PowerShell 5.1. Every script contains comment-based help with details, examples and a changelog:
+
+```powershell
+Get-Help .\Get-IntuneGroupAssignments.ps1 -Full
+```
+
+Files downloaded from the internet are blocked by Windows. Review the script, then unblock it:
+
+```powershell
+Unblock-File -Path .\Get-WindowsInstallDate.ps1
+.\Get-WindowsInstallDate.ps1
+```
+
+## Contributing
+
+Conventions for all scripts are documented in [AGENTS.md](AGENTS.md). Before committing, enable the pre-commit hook once and run the tests:
+
+```powershell
+git config core.hooksPath .githooks
+.\Tests\Invoke-Tests.ps1
+```
+
+The tests require Pester 5 or later and PSScriptAnalyzer. They run automatically before each commit and on GitHub for every push and pull request.
 
 ## Disclaimer
 
-The scripts provided in this repository are offered "as is." I assume no responsibility for any damages or issues that may arise from their use.
-
----
-
-**Enjoy exploring and feel free to contribute or reach out with feedback!**
+The scripts in this repository are provided "as is", without warranty of any kind. Test them in a non-production environment first. I assume no responsibility for any damage or issues arising from their use.

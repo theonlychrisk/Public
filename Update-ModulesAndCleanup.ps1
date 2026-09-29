@@ -1,4 +1,5 @@
 #Requires -Version 5.1
+
 <#
 .SYNOPSIS
     Updates installed PowerShell modules and optionally removes older duplicate versions.
@@ -19,118 +20,120 @@
     while interactive prompts (Read-Host) still appear.
 
 .NOTES
-    Date:       2026-07-15
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
+    Date:       2026-09-29
     Changelog:  v1.1 - Aligned comments and output style with Public scripts
+                v1.2 - Aligned with AGENTS.md (naming, output colors), Get-Help fixed
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
 if ($WhatIfPreference) {
-    Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Yellow
+    Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Cyan
 }
 
-Get-Module | Where-Object { $_.Name -like "*Azure*" -or $_.Name -like "*Graph*" }
+Write-Host "[INFO] Loaded Azure/Graph modules:" -ForegroundColor Cyan
+Get-Module | Where-Object { $_.Name -like "*Azure*" -or $_.Name -like "*Graph*" } | Out-Host
 
 # AzureAD/AzureADPreview can shadow cmdlets from Az/Graph in the same session.
-Remove-Module AzureAD -ErrorAction SilentlyContinue
-Remove-Module AzureADPreview -ErrorAction SilentlyContinue
+Remove-Module -Name AzureAD -ErrorAction SilentlyContinue
+Remove-Module -Name AzureADPreview -ErrorAction SilentlyContinue
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $IsAdmin) {
     Write-Host "[WARNING] Not running as Administrator. Updating/uninstalling modules installed in the 'AllUsers' scope may fail." -ForegroundColor Yellow
 }
 
-# --- Read installed modules (latest version only) ---
-# Note: Get-InstalledModule -AllVersions requires -Name for a single module.
-# Therefore, fetch latest versions first and query older versions per module below.
+# --- Read Installed Modules (Latest Version Only) ---
+# Get-InstalledModule -AllVersions requires -Name, so older versions are queried per module below.
 Write-Host "[INFO] Checking installed modules..." -ForegroundColor Cyan
-$allModules = Get-InstalledModule
+$AllModules = Get-InstalledModule
 
-$updateChoice = Read-Host "Do you want to update all modules to their latest versions? (Y/N)"
+$UpdateChoice = Read-Host "Do you want to update all modules to their latest versions? (Y/N)"
 
-if ($updateChoice -eq "Y") {
-    Write-Host "[INFO] Updating modules..." -ForegroundColor Yellow
-    foreach ($module in $allModules) {
-        Write-Host "[INFO] Checking for updates: $($module.Name)" -ForegroundColor Yellow
+if ($UpdateChoice -eq "Y") {
+    Write-Host "[INFO] Updating modules..." -ForegroundColor Cyan
+    foreach ($Module in $AllModules) {
+        Write-Host "[INFO] Checking for updates: $($Module.Name)" -ForegroundColor Cyan
         try {
-            Update-Module -Name $module.Name -ErrorAction Stop -WhatIf:$WhatIfPreference
+            Update-Module -Name $Module.Name -ErrorAction Stop -WhatIf:$WhatIfPreference
             if ($WhatIfPreference) {
-                Write-Host "[INFO] Preview only: $($module.Name) was not actually updated." -ForegroundColor Yellow
+                Write-Host "[INFO] Preview only: $($Module.Name) was not actually updated." -ForegroundColor Cyan
             }
             else {
-                Write-Host "[SUCCESS] Updated $($module.Name)." -ForegroundColor Green
+                Write-Host "[SUCCESS] Updated $($Module.Name)." -ForegroundColor Green
             }
         }
         catch {
-            Write-Host "[ERROR] Failed to update $($module.Name): $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "[ERROR] Failed to update $($Module.Name): $_" -ForegroundColor Red
         }
     }
     Write-Host "[SUCCESS] Update process complete." -ForegroundColor Green
 
     # Update-Module installs side-by-side; refreshing ensures duplicate detection uses current state.
     Write-Host "[INFO] Refreshing module list after update..." -ForegroundColor Cyan
-    $allModules = Get-InstalledModule
+    $AllModules = Get-InstalledModule
 }
 else {
-    Write-Host "[INFO] Update skipped by user." -ForegroundColor Yellow
+    Write-Host "[INFO] Update skipped by user." -ForegroundColor Cyan
 }
 
-# --- Detect duplicate (older) module versions ---
+# --- Detect Duplicate (Older) Module Versions ---
 Write-Host "[INFO] Checking for duplicate modules..." -ForegroundColor Cyan
-$duplicateModules = @{}
-$latestVersions   = @{}
+$DuplicateModules = @{}
+$LatestVersions   = @{}
 
-foreach ($module in $allModules) {
-    $moduleName    = $module.Name
-    $latestVersion = $module.Version
-    $latestVersions[$moduleName] = $latestVersion
-    Write-Host "$moduleName - $latestVersion" -ForegroundColor Green
+foreach ($Module in $AllModules) {
+    $ModuleName    = $Module.Name
+    $LatestVersion = $Module.Version
+    $LatestVersions[$ModuleName] = $LatestVersion
+    Write-Host "$ModuleName - $LatestVersion"
 
-    $olderVersions = @(Get-InstalledModule -Name $moduleName -AllVersions |
-                        Where-Object Version -NE $latestVersion)
+    $OlderVersions = @(Get-InstalledModule -Name $ModuleName -AllVersions |
+                        Where-Object Version -NE $LatestVersion)
 
-    if ($olderVersions.Count -gt 0) {
-        $duplicateModules[$moduleName] = $olderVersions
-        foreach ($oldVersion in $olderVersions) {
-            Write-Host "  [INFO] Older version found: $moduleName - $($oldVersion.Version)" -ForegroundColor Magenta
+    if ($OlderVersions.Count -gt 0) {
+        $DuplicateModules[$ModuleName] = $OlderVersions
+        foreach ($OldVersion in $OlderVersions) {
+            Write-Host "  Older version found: $($OldVersion.Version)" -ForegroundColor DarkGray
         }
     }
 }
 
-# --- Optional duplicate uninstall ---
-if ($duplicateModules.Count -gt 0) {
-    $uninstallChoice = Read-Host "Duplicate modules found. Do you want to uninstall them? (Y/N)"
+# --- Optional Duplicate Uninstall ---
+if ($DuplicateModules.Count -gt 0) {
+    $UninstallChoice = Read-Host "Duplicate modules found. Do you want to uninstall them? (Y/N)"
 
-    if ($uninstallChoice -eq "Y") {
-        foreach ($moduleName in $duplicateModules.Keys) {
-            Write-Host "$moduleName - $($latestVersions[$moduleName])" -ForegroundColor Green
+    if ($UninstallChoice -eq "Y") {
+        foreach ($ModuleName in $DuplicateModules.Keys) {
+            Write-Host "$ModuleName - $($LatestVersions[$ModuleName])"
 
-            # Unload module from current session to avoid "module is in use" errors.
-            Remove-Module -Name $moduleName -ErrorAction SilentlyContinue
+            # Unload the module to avoid "module is in use" errors.
+            Remove-Module -Name $ModuleName -ErrorAction SilentlyContinue
 
-            foreach ($oldModule in $duplicateModules[$moduleName]) {
-                Write-Host "[INFO] Uninstalling version $($oldModule.Version)..." -ForegroundColor Yellow -NoNewline
+            foreach ($OldModule in $DuplicateModules[$ModuleName]) {
+                Write-Host "[INFO] Uninstalling version $($OldModule.Version)..." -ForegroundColor Cyan -NoNewline
                 try {
-                    $oldModule | Uninstall-Module -Force -ErrorAction Stop -WhatIf:$WhatIfPreference
+                    $OldModule | Uninstall-Module -Force -ErrorAction Stop -WhatIf:$WhatIfPreference
                     if ($WhatIfPreference) {
-                        Write-Host " [INFO] Preview only, nothing removed." -ForegroundColor Yellow
+                        Write-Host " Preview only, nothing removed." -ForegroundColor Cyan
                     }
                     else {
-                        Write-Host " [SUCCESS] Done." -ForegroundColor Green
+                        Write-Host " Done." -ForegroundColor Green
                     }
                 }
                 catch {
-                    Write-Host " [ERROR] Failed: $($_.Exception.Message)" -ForegroundColor Red
+                    Write-Host " [ERROR] Failed: $_" -ForegroundColor Red
                 }
             }
         }
         Write-Host "[SUCCESS] Uninstallation process complete." -ForegroundColor Green
     }
     else {
-        Write-Host "[INFO] Uninstallation skipped by user." -ForegroundColor Yellow
+        Write-Host "[INFO] Uninstallation skipped by user." -ForegroundColor Cyan
     }
 }
 else {
-    Write-Host "[INFO] No duplicate modules found." -ForegroundColor Green
+    Write-Host "[INFO] No duplicate modules found." -ForegroundColor Cyan
 }
