@@ -1,22 +1,27 @@
+#Requires -Version 5.1
 #Requires -RunAsAdministrator
+
 <#
 .SYNOPSIS
     Enables Windows Insider builds and configures the desired Insider channel.
 
+.EXAMPLE
+    .\Enable-WindowsInsiderBuilds.ps1 -WhatIf
+
+    Shows which registry values would be set and which services would be restarted.
+
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Sonnet 4.6 High
-    Date:       2026-06-18
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
+    Date:       2026-09-29
     Changelog:  v1.0 - Initial version
+                v1.1 - Exit code on invalid choice, output style aligned, Get-Help fixed, -WhatIf support
 #>
 
-# Prompt the user to select an Insider channel
-Write-Host "Select a Windows Insider Channel:" -ForegroundColor Cyan
-Write-Host "1) Dev"
-Write-Host "2) Beta"
-Write-Host "3) Release Preview"
-$Choice = Read-Host "Enter your choice (1-3)"
+[CmdletBinding(SupportsShouldProcess)]
+param()
 
 function Set-DwordRegistryValue {
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path,
@@ -28,6 +33,10 @@ function Set-DwordRegistryValue {
         [int]$Value
     )
 
+    if (-not $PSCmdlet.ShouldProcess("$Path\$Name", "Set DWORD value $Value")) {
+        return
+    }
+
     if (-not (Test-Path $Path)) {
         New-Item -Path $Path -Force | Out-Null
     }
@@ -35,17 +44,28 @@ function Set-DwordRegistryValue {
     New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType DWord -Force | Out-Null
 }
 
-# Map the choice to the correct registry value
+if ($WhatIfPreference) {
+    Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Cyan
+}
+
+# --- Channel Selection ---
+Write-Host "Select a Windows Insider Channel:" -ForegroundColor Cyan
+Write-Host "1) Dev"
+Write-Host "2) Beta"
+Write-Host "3) Release Preview"
+$Choice = Read-Host "Enter your choice (1-3)"
+
+# BranchReadinessLevel values: 2 = Dev, 4 = Beta, 8 = Release Preview.
 switch ($Choice) {
     "1" { $Channel = "Dev";            $BranchLevel = 2 }
     "2" { $Channel = "Beta";           $BranchLevel = 4 }
     "3" { $Channel = "ReleasePreview"; $BranchLevel = 8 }
-    Default {
+    default {
         Write-Host "[ERROR] Invalid choice. Exiting script." -ForegroundColor Red
-        exit
+        exit 1
     }
 }
-Write-Host "[INFO] Applying configurations for the '$Channel' channel..." -ForegroundColor Yellow
+Write-Host "[INFO] Applying configuration for the '$Channel' channel..." -ForegroundColor Cyan
 
 # --- Telemetry ---
 # Value 3 = Optional diagnostic data; required for Insider builds.
@@ -69,8 +89,14 @@ Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdatesPeriodInDays" -Va
 $PreviewBuildsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PreviewBuilds"
 Set-DwordRegistryValue -Path $PreviewBuildsPath -Name "AllowBuildPreview" -Value 1
 
-# Restart Windows Update service to apply changes
-Write-Host "[INFO] Restarting Windows Update service..." -ForegroundColor Yellow
+# --- Apply Changes ---
+Write-Host "[INFO] Restarting Windows Update and telemetry services..." -ForegroundColor Cyan
 Restart-Service -Name "wuauserv" -Force
+# DiagTrack may be disabled on hardened systems.
 Restart-Service -Name "DiagTrack" -Force -ErrorAction SilentlyContinue
-Write-Host "[INFO] Successfully configured for '$Channel'." -ForegroundColor Green
+if ($WhatIfPreference) {
+    Write-Host "[INFO] Preview only: Windows Insider channel '$Channel' was not configured." -ForegroundColor Cyan
+}
+else {
+    Write-Host "[SUCCESS] Configured Windows Insider channel '$Channel'." -ForegroundColor Green
+}

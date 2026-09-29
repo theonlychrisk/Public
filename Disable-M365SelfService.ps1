@@ -1,43 +1,53 @@
 #Requires -Version 5.1
+
 <#
 .SYNOPSIS
     Disables Self-Service Purchase for all products in a Microsoft 365 tenant.
 
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Sonnet 4.6 High
-    Date:       2026-06-23
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
+    Date:       2026-09-29
     Reference:  MC676124 - https://learn.microsoft.com/en-us/microsoft-365/admin/admin-overview/disable-self-service-purchase?view=o365-worldwide
     Changelog:  v1.0 - Initial version
+                v1.1 - Error handling fixed, policies queried only once, module handling aligned, Get-Help fixed
 #>
 
+[CmdletBinding()]
+param()
+
 # --- Module Installation ---
-$moduleName = "MSCommerce"
-$installedModule = Get-InstalledModule -Name $moduleName -ErrorAction SilentlyContinue
-if ($installedModule) {
-    Write-Host "[INFO] Updating module: $moduleName" -ForegroundColor Yellow
-    Update-Module -Name $moduleName
+$ModuleName = "MSCommerce"
+if (-not (Get-Module -ListAvailable -Name $ModuleName)) {
+    Write-Host "[INFO] Installing module: $ModuleName" -ForegroundColor Cyan
+    Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber
 }
-else {
-    Write-Host "[INFO] Installing module: $moduleName" -ForegroundColor Yellow
-    Install-Module -Name $moduleName -Force -Scope CurrentUser -SkipPublisherCheck
-}
-Import-Module -Name $moduleName -Force
+Import-Module -Name $ModuleName -Force
 
 # --- Connect to MSCommerce ---
-Connect-MSCommerce 
+try {
+    Connect-MSCommerce -ErrorAction Stop
+}
+catch {
+    Write-Host "[ERROR] Failed to connect to MSCommerce: $_" -ForegroundColor Red
+    exit 1
+}
 
 # --- Query All Products ---
-Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase
+$AllPolicies = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase)
+$AllPolicies | Out-Host
 
 # --- Disable Self-Service Purchase ---
-$AllEnabledSelfServiceProducts = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase | Where-Object { $_.PolicyValue -eq "Enabled" })
-foreach ($EnabledSelfServiceProduct in $AllEnabledSelfServiceProducts) {
+$EnabledProducts = @($AllPolicies | Where-Object { $_.PolicyValue -eq "Enabled" })
+if ($EnabledProducts.Count -eq 0) {
+    Write-Host "[INFO] Self-Service Purchase is already disabled for all products." -ForegroundColor Cyan
+}
+foreach ($Product in $EnabledProducts) {
     try {
-        Write-Host "[INFO] $($EnabledSelfServiceProduct.ProductName) will be disabled for Self-Service Purchase..." -ForegroundColor Yellow
-        Update-MSCommerceProductPolicy -PolicyId AllowSelfServicePurchase -ProductId $($EnabledSelfServiceProduct.ProductId) -Value "Disabled"
-        Write-Host "[SUCCESS] Disabled Self-Service Purchase for $($EnabledSelfServiceProduct.ProductName)" -ForegroundColor Green
+        Write-Host "[INFO] Disabling Self-Service Purchase for $($Product.ProductName)..." -ForegroundColor Cyan
+        Update-MSCommerceProductPolicy -PolicyId AllowSelfServicePurchase -ProductId $Product.ProductId -Value "Disabled" -ErrorAction Stop
+        Write-Host "[SUCCESS] Disabled Self-Service Purchase for $($Product.ProductName)." -ForegroundColor Green
     }
     catch {
-        Write-Host "[ERROR] Failed to disable Self-Service Purchase for $($EnabledSelfServiceProduct.ProductName): $_" -ForegroundColor Red
+        Write-Host "[ERROR] Failed to disable Self-Service Purchase for $($Product.ProductName): $_" -ForegroundColor Red
     }
 }
