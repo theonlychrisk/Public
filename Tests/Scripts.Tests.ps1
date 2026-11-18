@@ -50,6 +50,14 @@ Describe "<Name>" -ForEach $Scripts {
         $Synopsis | Should -Not -BeLike "*$Name*"
     }
 
+    It "uses 100-character region banners" {
+        $RegionLines = @(($Content -split "\r?\n") | Where-Object { $_ -match "^\s*#(end)?region" })
+        foreach ($Line in $RegionLines) {
+            $Line | Should -Match "^#region ==== \S.* =+$|^#endregion =+$"
+            $Line.Length | Should -Be 100 -Because "'$Line' must be exactly 100 characters wide"
+        }
+    }
+
     It "has Author, Date and Changelog in .NOTES" {
         $HelpContent.Notes | Should -Match "Author:\s+\S"
         $HelpContent.Notes | Should -Match "Date:\s+\d{4}-\d{2}-\d{2}"

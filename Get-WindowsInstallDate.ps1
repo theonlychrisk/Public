@@ -28,8 +28,9 @@
 [CmdletBinding()]
 param()
 
+#region ==== Functions =============================================================================
 function Get-WindowsInstallDate {
-    # --- Method 1: Registry ---
+    # Method 1: Registry.
     try {
         $RegPath = "HKLM:\SYSTEM\Setup\Source*"
         if (Test-Path $RegPath) {
@@ -47,7 +48,7 @@ function Get-WindowsInstallDate {
         Write-Debug "Registry method failed: $_"
     }
 
-    # --- Method 2: CIM/WMI ---
+    # Method 2: CIM/WMI.
     try {
         $CimDate = (Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).InstallDate
         if ($CimDate) {
@@ -58,7 +59,7 @@ function Get-WindowsInstallDate {
         Write-Debug "CIM method failed: $_"
     }
 
-    # --- Method 3: systeminfo ---
+    # Method 3: systeminfo.
     try {
         $SysInfo = systeminfo | Select-String "Original Install Date"
         if ($SysInfo -match "\d{1,2}/\d{1,2}/\d{4}") {
@@ -71,8 +72,9 @@ function Get-WindowsInstallDate {
 
     throw "Failed to retrieve Windows install date using all available methods."
 }
+#endregion =========================================================================================
 
-# --- Main ---
+#region ==== Main ==================================================================================
 try {
     $InstallDate = Get-WindowsInstallDate
     Write-Host "[SUCCESS] Windows installation date: $($InstallDate.ToString("yyyy-MM-dd"))" -ForegroundColor Green
@@ -81,3 +83,4 @@ catch {
     Write-Host "[ERROR] $_" -ForegroundColor Red
     exit 1
 }
+#endregion =========================================================================================
