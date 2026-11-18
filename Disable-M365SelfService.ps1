@@ -15,15 +15,16 @@
 [CmdletBinding()]
 param()
 
-# --- Module Installation ---
+#region ==== Module Installation ===================================================================
 $ModuleName = "MSCommerce"
 if (-not (Get-Module -ListAvailable -Name $ModuleName)) {
     Write-Host "[INFO] Installing module: $ModuleName" -ForegroundColor Cyan
     Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber
 }
 Import-Module -Name $ModuleName -Force
+#endregion =========================================================================================
 
-# --- Connect to MSCommerce ---
+#region ==== Connect to MSCommerce =================================================================
 try {
     Connect-MSCommerce -ErrorAction Stop
 }
@@ -31,12 +32,14 @@ catch {
     Write-Host "[ERROR] Failed to connect to MSCommerce: $_" -ForegroundColor Red
     exit 1
 }
+#endregion =========================================================================================
 
-# --- Query All Products ---
+#region ==== Query All Products ====================================================================
 $AllPolicies = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase)
 $AllPolicies | Out-Host
+#endregion =========================================================================================
 
-# --- Disable Self-Service Purchase ---
+#region ==== Disable Self-Service Purchase =========================================================
 $EnabledProducts = @($AllPolicies | Where-Object { $_.PolicyValue -eq "Enabled" })
 if ($EnabledProducts.Count -eq 0) {
     Write-Host "[INFO] Self-Service Purchase is already disabled for all products." -ForegroundColor Cyan
@@ -51,3 +54,4 @@ foreach ($Product in $EnabledProducts) {
         Write-Host "[ERROR] Failed to disable Self-Service Purchase for $($Product.ProductName): $_" -ForegroundColor Red
     }
 }
+#endregion =========================================================================================

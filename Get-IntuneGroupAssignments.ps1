@@ -16,6 +16,7 @@
 [CmdletBinding()]
 param()
 
+#region ==== Functions =============================================================================
 function Get-GraphCollection {
     param(
         [Parameter(Mandatory = $true)]
@@ -81,10 +82,13 @@ function Write-AssignmentSection {
         }
     }
 }
+#endregion =========================================================================================
 
+#region ==== Input =================================================================================
 $GroupName = Read-Host "Please enter Group Name"
+#endregion =========================================================================================
 
-# --- Module Installation ---
+#region ==== Module Installation ===================================================================
 $RequiredModules = @(
     "Microsoft.Graph.Authentication",
     "Microsoft.Graph.Groups"
@@ -97,8 +101,9 @@ foreach ($Module in $RequiredModules) {
     }
     Import-Module -Name $Module -Force
 }
+#endregion =========================================================================================
 
-# --- Connect to Microsoft Graph ---
+#region ==== Connect to Microsoft Graph ============================================================
 try {
     Write-Host "[INFO] Connecting to Microsoft Graph - please check for an authentication window." -ForegroundColor Cyan
     Connect-MgGraph -Scopes @(
@@ -114,8 +119,9 @@ catch {
     Write-Host "[ERROR] Failed to connect to Microsoft Graph: $_" -ForegroundColor Red
     exit 1
 }
+#endregion =========================================================================================
 
-# --- Find Group ---
+#region ==== Find Group ============================================================================
 # OData string literals escape a single quote by doubling it.
 $EscapedGroupName = $GroupName.Replace("'", "''")
 $Groups = @(Get-MgGroup -Filter "displayName eq '$EscapedGroupName'")
@@ -131,8 +137,9 @@ if ($Groups.Count -gt 1) {
 }
 $Group = $Groups[0]
 Write-Host "`nIntune assignments for group: $($Group.DisplayName)" -ForegroundColor Cyan
+#endregion =========================================================================================
 
-# --- Policies, Apps and Profiles ---
+#region ==== Policies, Apps and Profiles ===========================================================
 $Sections = [ordered]@{
     "Device Compliance Policies"     = 'https://graph.microsoft.com/beta/deviceManagement/deviceCompliancePolicies?$expand=assignments'
     # $select reduces the payload of mobileApps, the largest endpoint in this script.
@@ -160,8 +167,9 @@ foreach ($Section in $Sections.GetEnumerator()) {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
     }
 }
+#endregion =========================================================================================
 
-# --- Scripts ---
+#region ==== Scripts ===============================================================================
 $ScriptSections = [ordered]@{
     "Remediation Scripts" = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts"
     "Platform Scripts"    = "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts"
@@ -179,7 +187,9 @@ foreach ($Section in $ScriptSections.GetEnumerator()) {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
     }
 }
+#endregion =========================================================================================
 
-# --- Disconnect from Microsoft Graph ---
+#region ==== Disconnect from Microsoft Graph =======================================================
 Disconnect-MgGraph | Out-Null
 Write-Host "`n[INFO] Disconnected from Microsoft Graph." -ForegroundColor Cyan
+#endregion =========================================================================================
