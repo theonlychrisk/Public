@@ -13,7 +13,7 @@ The scripts administer Microsoft 365, Intune and Windows. Each `.ps1` file in th
 
 - Run `.\Tests\Invoke-Tests.ps1` before committing. The same tests run on GitHub Actions for every push and pull request (`.github/workflows/test.yml`).
 - The pre-commit hook (`.githooks/pre-commit`) runs the tests and blocks failing commits. Enable it once per clone with `git config core.hooksPath .githooks`; skip it only in exceptional cases with `git commit --no-verify`. Agents never skip it.
-- `Tests/Scripts.Tests.ps1` checks every script in the repository root: parse errors, PSScriptAnalyzer, ASCII only, `#Requires -Version 5.1`, `param()` block, `Get-Help` synopsis and `.NOTES` fields.
+- `Tests/Scripts.Tests.ps1` checks every script in the repository root: parse errors, PSScriptAnalyzer, ASCII only, `#Requires -Version 5.1`, `param()` block, `Get-Help` synopsis, region style and `.NOTES` fields.
 - Analyzer rules live in `PSScriptAnalyzerSettings.psd1`. Fix findings instead of excluding rules; exclude a rule only if it contradicts this file.
 - Requires Pester 5+ and PSScriptAnalyzer: `Install-Module -Name Pester, PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck`.
 - New checks that can be automated belong in `Tests/Scripts.Tests.ps1`.
