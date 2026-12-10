@@ -20,7 +20,7 @@
 
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-09-29
+    Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Oldest registry entry used, UTC conversion fixed, admin rights no longer required, Get-Help fixed
 #>
@@ -28,7 +28,8 @@
 [CmdletBinding()]
 param()
 
-#region ==== Functions =============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Functions
 function Get-WindowsInstallDate {
     # Method 1: Registry.
     try {
@@ -72,9 +73,10 @@ function Get-WindowsInstallDate {
 
     throw "Failed to retrieve Windows install date using all available methods."
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Main ==================================================================================
+# --------------------------------------------------------------------------------------------------
+#region Main
 try {
     $InstallDate = Get-WindowsInstallDate
     Write-Host "[SUCCESS] Windows installation date: $($InstallDate.ToString("yyyy-MM-dd"))" -ForegroundColor Green
@@ -83,4 +85,4 @@ catch {
     Write-Host "[ERROR] $_" -ForegroundColor Red
     exit 1
 }
-#endregion =========================================================================================
+#endregion

@@ -7,16 +7,18 @@
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
     Credits:    https://timmyit.com/2023/10/09/get-all-assigned-intune-policies-and-apps-from-a-microsoft-entra-group/
-    Date:       2026-09-29
+    Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Graph paging, OData escaping, failed queries reported, repeated blocks merged
                 v1.2 - Exclusions marked separately, Get-Help fixed
+                v1.3 - Script stops if a module cannot be installed or imported
 #>
 
 [CmdletBinding()]
 param()
 
-#region ==== Functions =============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Functions
 function Get-GraphCollection {
     param(
         [Parameter(Mandatory = $true)]
@@ -82,28 +84,37 @@ function Write-AssignmentSection {
         }
     }
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Input =================================================================================
+# --------------------------------------------------------------------------------------------------
+#region Input
 $GroupName = Read-Host "Please enter Group Name"
-#endregion =========================================================================================
+#endregion
 
-#region ==== Module Installation ===================================================================
+# --------------------------------------------------------------------------------------------------
+#region Module Installation
 $RequiredModules = @(
     "Microsoft.Graph.Authentication",
     "Microsoft.Graph.Groups"
 )
 
 foreach ($Module in $RequiredModules) {
-    if (-not (Get-Module -ListAvailable -Name $Module)) {
-        Write-Host "[INFO] Installing module: $Module" -ForegroundColor Cyan
-        Install-Module -Name $Module -Scope CurrentUser -Force -AllowClobber
+    try {
+        if (-not (Get-Module -ListAvailable -Name $Module)) {
+            Write-Host "[INFO] Installing module: $Module" -ForegroundColor Cyan
+            Install-Module -Name $Module -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+        }
+        Import-Module -Name $Module -Force -ErrorAction Stop
     }
-    Import-Module -Name $Module -Force
+    catch {
+        Write-Host "[ERROR] Failed to install or import module '$Module': $_" -ForegroundColor Red
+        exit 1
+    }
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Connect to Microsoft Graph ============================================================
+# --------------------------------------------------------------------------------------------------
+#region Connect to Microsoft Graph
 try {
     Write-Host "[INFO] Connecting to Microsoft Graph - please check for an authentication window." -ForegroundColor Cyan
     Connect-MgGraph -Scopes @(
@@ -119,9 +130,10 @@ catch {
     Write-Host "[ERROR] Failed to connect to Microsoft Graph: $_" -ForegroundColor Red
     exit 1
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Find Group ============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Find Group
 # OData string literals escape a single quote by doubling it.
 $EscapedGroupName = $GroupName.Replace("'", "''")
 $Groups = @(Get-MgGroup -Filter "displayName eq '$EscapedGroupName'")
@@ -137,9 +149,10 @@ if ($Groups.Count -gt 1) {
 }
 $Group = $Groups[0]
 Write-Host "`nIntune assignments for group: $($Group.DisplayName)" -ForegroundColor Cyan
-#endregion =========================================================================================
+#endregion
 
-#region ==== Policies, Apps and Profiles ===========================================================
+# --------------------------------------------------------------------------------------------------
+#region Policies, Apps and Profiles
 $Sections = [ordered]@{
     "Device Compliance Policies"     = 'https://graph.microsoft.com/beta/deviceManagement/deviceCompliancePolicies?$expand=assignments'
     # $select reduces the payload of mobileApps, the largest endpoint in this script.
@@ -167,9 +180,10 @@ foreach ($Section in $Sections.GetEnumerator()) {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
     }
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Scripts ===============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Scripts
 $ScriptSections = [ordered]@{
     "Remediation Scripts" = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts"
     "Platform Scripts"    = "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts"
@@ -187,9 +201,10 @@ foreach ($Section in $ScriptSections.GetEnumerator()) {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
     }
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Disconnect from Microsoft Graph =======================================================
+# --------------------------------------------------------------------------------------------------
+#region Disconnect from Microsoft Graph
 Disconnect-MgGraph | Out-Null
 Write-Host "`n[INFO] Disconnected from Microsoft Graph." -ForegroundColor Cyan
-#endregion =========================================================================================
+#endregion
