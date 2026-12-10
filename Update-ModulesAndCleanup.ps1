@@ -24,6 +24,7 @@
     Date:       2026-12-10
     Changelog:  v1.1 - Aligned comments and output style with Public scripts
                 v1.2 - Aligned with AGENTS.md (naming, output colors), Get-Help fixed
+                v1.3 - Failed updates and uninstalls are counted and no longer reported as success
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -58,6 +59,7 @@ $UpdateChoice = Read-Host "Do you want to update all modules to their latest ver
 
 if ($UpdateChoice -eq "Y") {
     Write-Host "[INFO] Updating modules..." -ForegroundColor Cyan
+    $FailedUpdates = 0
     foreach ($Module in $AllModules) {
         Write-Host "[INFO] Checking for updates: $($Module.Name)" -ForegroundColor Cyan
         try {
@@ -71,9 +73,15 @@ if ($UpdateChoice -eq "Y") {
         }
         catch {
             Write-Host "[ERROR] Failed to update $($Module.Name): $_" -ForegroundColor Red
+            $FailedUpdates++
         }
     }
-    Write-Host "[SUCCESS] Update process complete." -ForegroundColor Green
+    if ($FailedUpdates -gt 0) {
+        Write-Host "[WARNING] Update process finished, but $FailedUpdates module(s) could not be updated." -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "[SUCCESS] Update process complete." -ForegroundColor Green
+    }
 
     # Update-Module installs side-by-side; refreshing ensures duplicate detection uses current state.
     Write-Host "[INFO] Refreshing module list after update..." -ForegroundColor Cyan
@@ -114,6 +122,7 @@ if ($DuplicateModules.Count -gt 0) {
     $UninstallChoice = Read-Host "Duplicate modules found. Do you want to uninstall them? (Y/N)"
 
     if ($UninstallChoice -eq "Y") {
+        $FailedUninstalls = 0
         foreach ($ModuleName in $DuplicateModules.Keys) {
             Write-Host "$ModuleName - $($LatestVersions[$ModuleName])"
 
@@ -133,10 +142,16 @@ if ($DuplicateModules.Count -gt 0) {
                 }
                 catch {
                     Write-Host " [ERROR] Failed: $_" -ForegroundColor Red
+                    $FailedUninstalls++
                 }
             }
         }
-        Write-Host "[SUCCESS] Uninstallation process complete." -ForegroundColor Green
+        if ($FailedUninstalls -gt 0) {
+            Write-Host "[WARNING] Uninstallation process finished, but $FailedUninstalls version(s) could not be removed." -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "[SUCCESS] Uninstallation process complete." -ForegroundColor Green
+        }
     }
     else {
         Write-Host "[INFO] Uninstallation skipped by user." -ForegroundColor Cyan
