@@ -6,25 +6,34 @@
 
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-09-29
+    Date:       2026-12-10
     Reference:  MC676124 - https://learn.microsoft.com/en-us/microsoft-365/admin/admin-overview/disable-self-service-purchase?view=o365-worldwide
     Changelog:  v1.0 - Initial version
                 v1.1 - Error handling fixed, policies queried only once, module handling aligned, Get-Help fixed
+                v1.2 - Script stops if the module cannot be installed or imported
 #>
 
 [CmdletBinding()]
 param()
 
-#region ==== Module Installation ===================================================================
+# --------------------------------------------------------------------------------------------------
+#region Module Installation
 $ModuleName = "MSCommerce"
-if (-not (Get-Module -ListAvailable -Name $ModuleName)) {
-    Write-Host "[INFO] Installing module: $ModuleName" -ForegroundColor Cyan
-    Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber
+try {
+    if (-not (Get-Module -ListAvailable -Name $ModuleName)) {
+        Write-Host "[INFO] Installing module: $ModuleName" -ForegroundColor Cyan
+        Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+    }
+    Import-Module -Name $ModuleName -Force -ErrorAction Stop
 }
-Import-Module -Name $ModuleName -Force
-#endregion =========================================================================================
+catch {
+    Write-Host "[ERROR] Failed to install or import module '$ModuleName': $_" -ForegroundColor Red
+    exit 1
+}
+#endregion
 
-#region ==== Connect to MSCommerce =================================================================
+# --------------------------------------------------------------------------------------------------
+#region Connect to MSCommerce
 try {
     Connect-MSCommerce -ErrorAction Stop
 }
@@ -32,14 +41,16 @@ catch {
     Write-Host "[ERROR] Failed to connect to MSCommerce: $_" -ForegroundColor Red
     exit 1
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Query All Products ====================================================================
+# --------------------------------------------------------------------------------------------------
+#region Query All Products
 $AllPolicies = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase)
 $AllPolicies | Out-Host
-#endregion =========================================================================================
+#endregion
 
-#region ==== Disable Self-Service Purchase =========================================================
+# --------------------------------------------------------------------------------------------------
+#region Disable Self-Service Purchase
 $EnabledProducts = @($AllPolicies | Where-Object { $_.PolicyValue -eq "Enabled" })
 if ($EnabledProducts.Count -eq 0) {
     Write-Host "[INFO] Self-Service Purchase is already disabled for all products." -ForegroundColor Cyan
@@ -54,4 +65,4 @@ foreach ($Product in $EnabledProducts) {
         Write-Host "[ERROR] Failed to disable Self-Service Purchase for $($Product.ProductName): $_" -ForegroundColor Red
     }
 }
-#endregion =========================================================================================
+#endregion

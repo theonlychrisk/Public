@@ -21,7 +21,7 @@
 
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-09-29
+    Date:       2026-12-10
     Changelog:  v1.1 - Aligned comments and output style with Public scripts
                 v1.2 - Aligned with AGENTS.md (naming, output colors), Get-Help fixed
 #>
@@ -29,7 +29,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
-#region ==== Preparation ===========================================================================
+# --------------------------------------------------------------------------------------------------
+#region Preparation
 if ($WhatIfPreference) {
     Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Cyan
 }
@@ -45,9 +46,10 @@ $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if (-not $IsAdmin) {
     Write-Host "[WARNING] Not running as Administrator. Updating/uninstalling modules installed in the 'AllUsers' scope may fail." -ForegroundColor Yellow
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Read Installed Modules (Latest Version Only) ==========================================
+# --------------------------------------------------------------------------------------------------
+#region Read Installed Modules (Latest Version Only)
 # Get-InstalledModule -AllVersions requires -Name, so older versions are queried per module below.
 Write-Host "[INFO] Checking installed modules..." -ForegroundColor Cyan
 $AllModules = Get-InstalledModule
@@ -80,9 +82,10 @@ if ($UpdateChoice -eq "Y") {
 else {
     Write-Host "[INFO] Update skipped by user." -ForegroundColor Cyan
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Detect Duplicate (Older) Module Versions ==============================================
+# --------------------------------------------------------------------------------------------------
+#region Detect Duplicate (Older) Module Versions
 Write-Host "[INFO] Checking for duplicate modules..." -ForegroundColor Cyan
 $DuplicateModules = @{}
 $LatestVersions   = @{}
@@ -103,9 +106,10 @@ foreach ($Module in $AllModules) {
         }
     }
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Optional Duplicate Uninstall ==========================================================
+# --------------------------------------------------------------------------------------------------
+#region Optional Duplicate Uninstall
 if ($DuplicateModules.Count -gt 0) {
     $UninstallChoice = Read-Host "Duplicate modules found. Do you want to uninstall them? (Y/N)"
 
@@ -141,4 +145,4 @@ if ($DuplicateModules.Count -gt 0) {
 else {
     Write-Host "[INFO] No duplicate modules found." -ForegroundColor Cyan
 }
-#endregion =========================================================================================
+#endregion

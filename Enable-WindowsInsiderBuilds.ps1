@@ -12,7 +12,7 @@
 
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-09-29
+    Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Exit code on invalid choice, output style aligned, Get-Help fixed, -WhatIf support
 #>
@@ -20,7 +20,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
-#region ==== Functions =============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Functions
 function Set-DwordRegistryValue {
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -44,9 +45,10 @@ function Set-DwordRegistryValue {
 
     New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType DWord -Force | Out-Null
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Channel Selection =====================================================================
+# --------------------------------------------------------------------------------------------------
+#region Channel Selection
 if ($WhatIfPreference) {
     Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Cyan
 }
@@ -68,9 +70,10 @@ switch ($Choice) {
     }
 }
 Write-Host "[INFO] Applying configuration for the '$Channel' channel..." -ForegroundColor Cyan
-#endregion =========================================================================================
+#endregion
 
-#region ==== Telemetry =============================================================================
+# --------------------------------------------------------------------------------------------------
+#region Telemetry
 # Value 3 = Optional diagnostic data; required for Insider builds.
 # The policy key alone acts as a ceiling. The Settings app reflects the effective
 # device setting from the CurrentVersion policy path, so write both locations.
@@ -78,9 +81,10 @@ $PolicyDataCollPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
 $RuntimeDataCollPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection"
 Set-DwordRegistryValue -Path $PolicyDataCollPath -Name "AllowTelemetry" -Value 3
 Set-DwordRegistryValue -Path $RuntimeDataCollPath -Name "AllowTelemetry" -Value 3
-#endregion =========================================================================================
+#endregion
 
-#region ==== Windows Update / Preview Builds =======================================================
+# --------------------------------------------------------------------------------------------------
+#region Windows Update / Preview Builds
 $WuPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
 # Value 2 = enable preview builds. Value 1 would instead stop flighting once
 # the next public release is available, which prevents automatic enrollment.
@@ -92,9 +96,10 @@ Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdatesPeriodInDays" -Va
 # Surface the Insider option in Settings on builds that still check PreviewBuilds policy.
 $PreviewBuildsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PreviewBuilds"
 Set-DwordRegistryValue -Path $PreviewBuildsPath -Name "AllowBuildPreview" -Value 1
-#endregion =========================================================================================
+#endregion
 
-#region ==== Apply Changes =========================================================================
+# --------------------------------------------------------------------------------------------------
+#region Apply Changes
 Write-Host "[INFO] Restarting Windows Update and telemetry services..." -ForegroundColor Cyan
 Restart-Service -Name "wuauserv" -Force
 # DiagTrack may be disabled on hardened systems.
@@ -105,4 +110,4 @@ if ($WhatIfPreference) {
 else {
     Write-Host "[SUCCESS] Configured Windows Insider channel '$Channel'." -ForegroundColor Green
 }
-#endregion =========================================================================================
+#endregion
