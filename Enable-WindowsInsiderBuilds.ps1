@@ -15,6 +15,7 @@
     Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Exit code on invalid choice, output style aligned, Get-Help fixed, -WhatIf support
+                v1.2 - Script stops if a registry value cannot be set, failed service restart reported
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -39,11 +40,16 @@ function Set-DwordRegistryValue {
         return
     }
 
-    if (-not (Test-Path $Path)) {
-        New-Item -Path $Path -Force | Out-Null
+    try {
+        if (-not (Test-Path $Path)) {
+            New-Item -Path $Path -Force -ErrorAction Stop | Out-Null
+        }
+        New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType DWord -Force -ErrorAction Stop | Out-Null
     }
-
-    New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType DWord -Force | Out-Null
+    catch {
+        Write-Host "[ERROR] Failed to set registry value '$Path\$Name': $_" -ForegroundColor Red
+        exit 1
+    }
 }
 #endregion
 
@@ -101,7 +107,12 @@ Set-DwordRegistryValue -Path $PreviewBuildsPath -Name "AllowBuildPreview" -Value
 # --------------------------------------------------------------------------------------------------
 #region Apply Changes
 Write-Host "[INFO] Restarting Windows Update and telemetry services..." -ForegroundColor Cyan
-Restart-Service -Name "wuauserv" -Force
+try {
+    Restart-Service -Name "wuauserv" -Force -ErrorAction Stop
+}
+catch {
+    Write-Host "[WARNING] Failed to restart Windows Update. Restart the computer to apply the settings: $_" -ForegroundColor Yellow
+}
 # DiagTrack may be disabled on hardened systems.
 Restart-Service -Name "DiagTrack" -Force -ErrorAction SilentlyContinue
 if ($WhatIfPreference) {
