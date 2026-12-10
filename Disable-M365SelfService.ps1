@@ -4,6 +4,17 @@
 .SYNOPSIS
     Disables Self-Service Purchase for all products in a Microsoft 365 tenant.
 
+.EXAMPLE
+    .\Disable-M365SelfService.ps1
+
+    Lists all products and disables Self-Service Purchase after confirmation.
+
+.EXAMPLE
+    .\Disable-M365SelfService.ps1 -WhatIf
+
+    Shows for which products Self-Service Purchase would be disabled. The sign-in is still
+    required, and a missing module is still installed.
+
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High
     Date:       2026-12-10
@@ -11,9 +22,10 @@
     Changelog:  v1.0 - Initial version
                 v1.1 - Error handling fixed, policies queried only once, module handling aligned, Get-Help fixed
                 v1.2 - Script stops if the module cannot be loaded or the policies cannot be read
+                v1.3 - Confirmation prompt, -WhatIf support, exit code 1 if a product fails
 #>
 
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param()
 
 # --------------------------------------------------------------------------------------------------
@@ -22,7 +34,8 @@ $ModuleName = "MSCommerce"
 try {
     if (-not (Get-Module -ListAvailable -Name $ModuleName)) {
         Write-Host "[INFO] Installing module: $ModuleName" -ForegroundColor Cyan
-        Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+        # The module is needed to read the policies, also in -WhatIf mode.
+        Install-Module -Name $ModuleName -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop -WhatIf:$false
     }
     Import-Module -Name $ModuleName -Force -ErrorAction Stop
 }
@@ -61,12 +74,32 @@ $AllPolicies | Out-Host
 #endregion
 
 # --------------------------------------------------------------------------------------------------
-#region Disable Self-Service Purchase
+#region Confirm
 $EnabledProducts = @($AllPolicies | Where-Object { $_.PolicyValue -eq "Enabled" })
 if ($EnabledProducts.Count -eq 0) {
     Write-Host "[INFO] Self-Service Purchase is already disabled for all products." -ForegroundColor Cyan
+    exit 0
 }
+
+if ($WhatIfPreference) {
+    Write-Host "[INFO] Running in -WhatIf mode. No changes will actually be made." -ForegroundColor Cyan
+}
+else {
+    $Answer = Read-Host "Disable Self-Service Purchase for $($EnabledProducts.Count) product(s)? (Y/N)"
+    if ($Answer -ne "Y") {
+        Write-Host "[INFO] Operation canceled. No changes were made." -ForegroundColor Cyan
+        exit 0
+    }
+}
+#endregion
+
+# --------------------------------------------------------------------------------------------------
+#region Disable Self-Service Purchase
+$FailedCount = 0
 foreach ($Product in $EnabledProducts) {
+    if (-not $PSCmdlet.ShouldProcess($Product.ProductName, "Disable Self-Service Purchase")) {
+        continue
+    }
     try {
         Write-Host "[INFO] Disabling Self-Service Purchase for $($Product.ProductName)..." -ForegroundColor Cyan
         Update-MSCommerceProductPolicy -PolicyId AllowSelfServicePurchase -ProductId $Product.ProductId -Value "Disabled" -ErrorAction Stop
@@ -74,6 +107,12 @@ foreach ($Product in $EnabledProducts) {
     }
     catch {
         Write-Host "[ERROR] Failed to disable Self-Service Purchase for $($Product.ProductName): $_" -ForegroundColor Red
+        $FailedCount++
     }
+}
+
+if ($FailedCount -gt 0) {
+    Write-Host "[ERROR] $FailedCount of $($EnabledProducts.Count) product(s) could not be disabled." -ForegroundColor Red
+    exit 1
 }
 #endregion

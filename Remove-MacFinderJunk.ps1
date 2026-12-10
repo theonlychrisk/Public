@@ -13,15 +13,21 @@
 
     Lists all .DS_Store and ._* files on the USB stick and removes them after confirmation.
 
+.EXAMPLE
+    .\Remove-MacFinderJunk.ps1 -Path "D:\USB-Stick" -WhatIf
+
+    Shows which files would be removed.
+
 .NOTES
     Author:     Christian Kumpfmueller, GPT-5.4, Claude Opus 5.5
     Credits:    https://awesometoast.com/delete-all-instances-of-ds_store-in-windows/
     Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Aligned with AGENTS.md (help, naming, output colors, Y/N prompt), inaccessible folders reported
+                v1.2 - -WhatIf support, remaining files are still removed if one fails
 #>
 
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Path = "C:\"
 )
@@ -56,20 +62,34 @@ $Files | ForEach-Object { Write-Host "  $($_.FullName)" }
 
 # --------------------------------------------------------------------------------------------------
 #region Confirm and Remove
-$Answer = Read-Host "`nRemove these files permanently? (Y/N)"
-
-if ($Answer -eq "Y") {
-    try {
-        Write-Host "[INFO] Removing matching files..." -ForegroundColor Cyan
-        $Files | Remove-Item -Force -ErrorAction Stop
-        Write-Host "[SUCCESS] Removed $($Files.Count) file(s)." -ForegroundColor Green
-    }
-    catch {
-        Write-Host "[ERROR] Failed to remove files: $_" -ForegroundColor Red
-        exit 1
-    }
+if ($WhatIfPreference) {
+    Write-Host "[INFO] Running in -WhatIf mode. No files will actually be removed." -ForegroundColor Cyan
 }
 else {
-    Write-Host "[INFO] Operation canceled. No files were removed." -ForegroundColor Cyan
+    $Answer = Read-Host "`nRemove these files permanently? (Y/N)"
+    if ($Answer -ne "Y") {
+        Write-Host "[INFO] Operation canceled. No files were removed." -ForegroundColor Cyan
+        exit 0
+    }
+    Write-Host "[INFO] Removing matching files..." -ForegroundColor Cyan
+}
+
+$FailedCount = 0
+foreach ($File in $Files) {
+    try {
+        Remove-Item -LiteralPath $File.FullName -Force -ErrorAction Stop -WhatIf:$WhatIfPreference
+    }
+    catch {
+        Write-Host "[ERROR] Failed to remove '$($File.FullName)': $_" -ForegroundColor Red
+        $FailedCount++
+    }
+}
+
+if ($FailedCount -gt 0) {
+    Write-Host "[ERROR] $FailedCount of $($Files.Count) file(s) could not be removed." -ForegroundColor Red
+    exit 1
+}
+if (-not $WhatIfPreference) {
+    Write-Host "[SUCCESS] Removed $($Files.Count) file(s)." -ForegroundColor Green
 }
 #endregion
