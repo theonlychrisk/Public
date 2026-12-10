@@ -8,11 +8,11 @@ A collection of PowerShell scripts for Microsoft 365, Intune and Windows adminis
 
 | Script | Description | Requirements |
 |--------|-------------|--------------|
-| [Disable-M365SelfService.ps1](Disable-M365SelfService.ps1) | Disables Self-Service Purchase for all Microsoft 365 products. | Global or Billing Administrator; `MSCommerce` module |
+| [Disable-M365SelfService.ps1](Disable-M365SelfService.ps1) | Disables Self-Service Purchase for all Microsoft 365 products after confirmation. Supports `-WhatIf`. | Global or Billing Administrator; `MSCommerce` module |
 | [Enable-WindowsInsiderBuilds.ps1](Enable-WindowsInsiderBuilds.ps1) | Enables Windows Insider builds and configures the Dev, Beta or Release Preview channel. Supports `-WhatIf`. | Local administrator |
 | [Get-IntuneGroupAssignments.ps1](Get-IntuneGroupAssignments.ps1) | Lists all Intune policies, apps, scripts and Autopilot profiles assigned to an Entra ID group, including exclusions. | Intune read permissions; `Microsoft.Graph.Authentication` and `Microsoft.Graph.Groups` modules |
 | [Get-WindowsInstallDate.ps1](Get-WindowsInstallDate.ps1) | Shows the original Windows installation date, even after feature updates. | None |
-| [Remove-MacFinderJunk.ps1](Remove-MacFinderJunk.ps1) | Finds macOS Finder junk files (`.DS_Store`, `._*`) recursively and removes them after confirmation. | Local administrator |
+| [Remove-MacFinderJunk.ps1](Remove-MacFinderJunk.ps1) | Finds macOS Finder junk files (`.DS_Store`, `._*`) recursively and removes them after confirmation. Supports `-WhatIf`. | Local administrator |
 | [Update-ModulesAndCleanup.ps1](Update-ModulesAndCleanup.ps1) | Updates installed PowerShell modules and removes older duplicate versions. Supports `-WhatIf`. | Local administrator for modules in the `AllUsers` scope |
 
 Missing modules are installed automatically for the current user.
