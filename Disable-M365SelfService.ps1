@@ -10,7 +10,7 @@
     Reference:  MC676124 - https://learn.microsoft.com/en-us/microsoft-365/admin/admin-overview/disable-self-service-purchase?view=o365-worldwide
     Changelog:  v1.0 - Initial version
                 v1.1 - Error handling fixed, policies queried only once, module handling aligned, Get-Help fixed
-                v1.2 - Script stops if the module cannot be installed or imported
+                v1.2 - Script stops if the module cannot be loaded or the policies cannot be read
 #>
 
 [CmdletBinding()]
@@ -45,7 +45,18 @@ catch {
 
 # --------------------------------------------------------------------------------------------------
 #region Query All Products
-$AllPolicies = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase)
+try {
+    $AllPolicies = @(Get-MSCommerceProductPolicies -PolicyId AllowSelfServicePurchase -ErrorAction Stop)
+}
+catch {
+    Write-Host "[ERROR] Failed to query the product policies: $_" -ForegroundColor Red
+    exit 1
+}
+# An empty or $null result must not be reported as "already disabled" below.
+if (-not $AllPolicies) {
+    Write-Host "[ERROR] No product policies were returned. The Self-Service Purchase status is unknown." -ForegroundColor Red
+    exit 1
+}
 $AllPolicies | Out-Host
 #endregion
 

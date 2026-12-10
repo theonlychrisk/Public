@@ -11,7 +11,7 @@
     Changelog:  v1.0 - Initial version
                 v1.1 - Graph paging, OData escaping, failed queries reported, repeated blocks merged
                 v1.2 - Exclusions marked separately, Get-Help fixed
-                v1.3 - Script stops if a module cannot be installed or imported
+                v1.3 - Script stops if a module cannot be loaded, failed group lookup no longer reported as "not found"
 #>
 
 [CmdletBinding()]
@@ -136,7 +136,14 @@ catch {
 #region Find Group
 # OData string literals escape a single quote by doubling it.
 $EscapedGroupName = $GroupName.Replace("'", "''")
-$Groups = @(Get-MgGroup -Filter "displayName eq '$EscapedGroupName'")
+try {
+    $Groups = @(Get-MgGroup -Filter "displayName eq '$EscapedGroupName'" -ErrorAction Stop)
+}
+catch {
+    Write-Host "[ERROR] Failed to look up group '$GroupName': $_" -ForegroundColor Red
+    Disconnect-MgGraph | Out-Null
+    exit 1
+}
 if ($Groups.Count -eq 0) {
     Write-Host "[ERROR] Group '$GroupName' not found." -ForegroundColor Red
     Disconnect-MgGraph | Out-Null
