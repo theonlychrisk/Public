@@ -43,6 +43,10 @@ git config core.hooksPath .githooks
 
 The tests require Pester 5 or later and PSScriptAnalyzer. They run automatically before each commit and on GitHub for every push and pull request.
 
+## License
+
+Licensed under the [MIT License](LICENSE). Code based on the work of others is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Disclaimer
 
 The scripts in this repository are provided "as is", without warranty of any kind. Test them in a non-production environment first. I assume no responsibility for any damage or issues arising from their use.
