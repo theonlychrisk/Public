@@ -50,11 +50,18 @@ Describe "<Name>" -ForEach $Scripts {
         $Synopsis | Should -Not -BeLike "*$Name*"
     }
 
-    It "uses 100-character region banners" {
-        $RegionLines = @(($Content -split "\r?\n") | Where-Object { $_ -match "^\s*#(end)?region" })
-        foreach ($Line in $RegionLines) {
-            $Line | Should -Match "^#region ==== \S.* =+$|^#endregion =+$"
-            $Line.Length | Should -Be 100 -Because "'$Line' must be exactly 100 characters wide"
+    It "has a separator line before each region and no banner padding" {
+        $Separator = "# " + ("-" * 98)
+        $Lines = @($Content -split "\r?\n")
+        for ($Index = 0; $Index -lt $Lines.Count; $Index++) {
+            $Line = $Lines[$Index]
+            if ($Line -match "^\s*#region") {
+                $Line | Should -MatchExactly "^#region [^\s=-](.*[^\s=-])?$"
+                $Lines[$Index - 1] | Should -BeExactly $Separator -Because "'$Line' needs a 100-character separator line directly above it"
+            }
+            elseif ($Line -match "^\s*#endregion") {
+                $Line | Should -BeExactly "#endregion"
+            }
         }
     }
 

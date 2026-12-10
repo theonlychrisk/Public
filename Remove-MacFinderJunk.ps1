@@ -16,7 +16,7 @@
 .NOTES
     Author:     Christian Kumpfmueller, GPT-5.4, Claude Opus 5.5
     Credits:    https://awesometoast.com/delete-all-instances-of-ds_store-in-windows/
-    Date:       2026-11-18
+    Date:       2026-12-10
     Changelog:  v1.0 - Initial version
                 v1.1 - Aligned with AGENTS.md (help, naming, output colors, Y/N prompt), inaccessible folders reported
 #>
@@ -26,14 +26,16 @@ param(
     [string]$Path = "C:\"
 )
 
-#region ==== Validate Input Path ===================================================================
+# --------------------------------------------------------------------------------------------------
+#region Validate Input Path
 if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
     Write-Host "[ERROR] The path '$Path' was not found or is not a directory." -ForegroundColor Red
     exit 1
 }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Find Matching Files ===================================================================
+# --------------------------------------------------------------------------------------------------
+#region Find Matching Files
 Write-Host "[INFO] Scanning '$Path' for macOS Finder junk files. This can take some time..." -ForegroundColor Cyan
 # Inaccessible folders (e.g. System Volume Information) are collected instead of aborting the scan.
 $Files = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue -ErrorVariable ScanErrors |
@@ -50,9 +52,10 @@ if ($Files.Count -eq 0) {
 
 Write-Host "[INFO] Found $($Files.Count) matching file(s):" -ForegroundColor Cyan
 $Files | ForEach-Object { Write-Host "  $($_.FullName)" }
-#endregion =========================================================================================
+#endregion
 
-#region ==== Confirm and Remove ====================================================================
+# --------------------------------------------------------------------------------------------------
+#region Confirm and Remove
 $Answer = Read-Host "`nRemove these files permanently? (Y/N)"
 
 if ($Answer -eq "Y") {
@@ -69,4 +72,4 @@ if ($Answer -eq "Y") {
 else {
     Write-Host "[INFO] Operation canceled. No files were removed." -ForegroundColor Cyan
 }
-#endregion =========================================================================================
+#endregion
