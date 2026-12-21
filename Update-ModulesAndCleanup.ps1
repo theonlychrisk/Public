@@ -20,11 +20,12 @@
     while interactive prompts (Read-Host) still appear.
 
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-12-10
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High, Claude Opus 5.6
+    Date:       2026-12-22
     Changelog:  v1.1 - Aligned comments and output style with Public scripts
                 v1.2 - Aligned with AGENTS.md (naming, output colors), Get-Help fixed
                 v1.3 - Failed updates and uninstalls are counted and no longer reported as success
+                v1.4 - Modules that were already current are no longer reported as updated
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -68,7 +69,7 @@ if ($UpdateChoice -eq "Y") {
                 Write-Host "[INFO] Preview only: $($Module.Name) was not actually updated." -ForegroundColor Cyan
             }
             else {
-                Write-Host "[SUCCESS] Updated $($Module.Name)." -ForegroundColor Green
+                Write-Host "[SUCCESS] $($Module.Name) is up to date." -ForegroundColor Green
             }
         }
         catch {

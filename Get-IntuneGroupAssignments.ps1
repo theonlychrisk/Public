@@ -5,13 +5,14 @@
     Shows all Intune assignments (included and excluded) for an Entra ID group.
 
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High, Claude Opus 5.6
     Credits:    https://timmyit.com/2023/10/09/get-all-assigned-intune-policies-and-apps-from-a-microsoft-entra-group/
-    Date:       2026-12-10
+    Date:       2026-12-22
     Changelog:  v1.0 - Initial version
                 v1.1 - Graph paging, OData escaping, failed queries reported, repeated blocks merged
                 v1.2 - Exclusions marked separately, Get-Help fixed
                 v1.3 - Script stops if a module cannot be loaded, failed group lookup no longer reported as "not found"
+                v1.4 - Permission for scripts added, Microsoft.Graph.Groups no longer required (version conflicts)
 #>
 
 [CmdletBinding()]
@@ -94,8 +95,7 @@ $GroupName = Read-Host "Please enter Group Name"
 # --------------------------------------------------------------------------------------------------
 #region Module Installation
 $RequiredModules = @(
-    "Microsoft.Graph.Authentication",
-    "Microsoft.Graph.Groups"
+    "Microsoft.Graph.Authentication"
 )
 
 foreach ($Module in $RequiredModules) {
@@ -122,7 +122,8 @@ try {
         "DeviceManagementManagedDevices.Read.All",
         "DeviceManagementServiceConfig.Read.All",
         "DeviceManagementApps.Read.All",
-        "DeviceManagementConfiguration.Read.All"
+        "DeviceManagementConfiguration.Read.All",
+        "DeviceManagementScripts.Read.All"
     ) -NoWelcome -ErrorAction Stop
     Write-Host "[SUCCESS] Connected to Microsoft Graph." -ForegroundColor Green
 }
@@ -136,8 +137,10 @@ catch {
 #region Find Group
 # OData string literals escape a single quote by doubling it.
 $EscapedGroupName = $GroupName.Replace("'", "''")
+$GroupFilter = [uri]::EscapeDataString("displayName eq '$EscapedGroupName'")
+$GroupUri = 'https://graph.microsoft.com/v1.0/groups?$select=id,displayName&$filter=' + $GroupFilter
 try {
-    $Groups = @(Get-MgGroup -Filter "displayName eq '$EscapedGroupName'" -ErrorAction Stop)
+    $Groups = @(Get-GraphCollection -Uri $GroupUri)
 }
 catch {
     Write-Host "[ERROR] Failed to look up group '$GroupName': $_" -ForegroundColor Red
@@ -155,7 +158,7 @@ if ($Groups.Count -gt 1) {
     exit 1
 }
 $Group = $Groups[0]
-Write-Host "`nIntune assignments for group: $($Group.DisplayName)" -ForegroundColor Cyan
+Write-Host "`nIntune assignments for group: $($Group.displayName)" -ForegroundColor Cyan
 #endregion
 
 # --------------------------------------------------------------------------------------------------
@@ -179,7 +182,7 @@ $Sections = [ordered]@{
 foreach ($Section in $Sections.GetEnumerator()) {
     try {
         $Results = @(foreach ($Item in Get-GraphCollection -Uri $Section.Value) {
-            Get-AssignmentResult -Item $Item -Assignments $Item.assignments -GroupId $Group.Id
+            Get-AssignmentResult -Item $Item -Assignments $Item.assignments -GroupId $Group.id
         })
         Write-AssignmentSection -Title $Section.Key -Results $Results
     }
@@ -200,7 +203,7 @@ foreach ($Section in $ScriptSections.GetEnumerator()) {
     try {
         $Results = @(foreach ($Script in Get-GraphCollection -Uri $Section.Value) {
             $Assignments = Get-GraphCollection -Uri "$($Section.Value)/$($Script.id)/assignments"
-            Get-AssignmentResult -Item $Script -Assignments $Assignments -GroupId $Group.Id
+            Get-AssignmentResult -Item $Script -Assignments $Assignments -GroupId $Group.id
         })
         Write-AssignmentSection -Title $Section.Key -Results $Results
     }

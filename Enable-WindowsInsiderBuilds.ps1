@@ -11,11 +11,12 @@
     Shows which registry values would be set and which services would be restarted.
 
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-12-10
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High, Claude Opus 5.6
+    Date:       2026-12-22
     Changelog:  v1.0 - Initial version
                 v1.1 - Exit code on invalid choice, output style aligned, Get-Help fixed, -WhatIf support
                 v1.2 - Script stops if a registry value cannot be set, failed service restart reported
+                v1.3 - Preview builds are enabled with the registry value that Windows reads
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -94,7 +95,8 @@ Set-DwordRegistryValue -Path $RuntimeDataCollPath -Name "AllowTelemetry" -Value 
 $WuPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
 # Value 2 = enable preview builds. Value 1 would instead stop flighting once
 # the next public release is available, which prevents automatic enrollment.
-Set-DwordRegistryValue -Path $WuPath -Name "ManagePreviewBuilds" -Value 2
+# The policy is called ManagePreviewBuilds, but WindowsUpdate.admx stores it under this value name.
+Set-DwordRegistryValue -Path $WuPath -Name "ManagePreviewBuildsPolicyValue" -Value 2
 Set-DwordRegistryValue -Path $WuPath -Name "BranchReadinessLevel" -Value $BranchLevel
 Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdates" -Value 1
 Set-DwordRegistryValue -Path $WuPath -Name "DeferFeatureUpdatesPeriodInDays" -Value 0
