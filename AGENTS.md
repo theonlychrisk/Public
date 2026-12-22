@@ -14,8 +14,9 @@ The scripts administer Microsoft 365, Intune and Windows. Each `.ps1` file in th
 - Run `.\Tests\Invoke-Tests.ps1` before committing. The same tests run on GitHub Actions for every push and pull request (`.github/workflows/test.yml`).
 - The pre-commit hook (`.githooks/pre-commit`) runs the tests and blocks failing commits. Enable it once per clone with `git config core.hooksPath .githooks`; skip it only in exceptional cases with `git commit --no-verify`. Agents never skip it.
 - `Tests/Scripts.Tests.ps1` checks every script in the repository root: parse errors, PSScriptAnalyzer, ASCII only, `#Requires -Version 5.1`, `param()` block, `Get-Help` synopsis, region style and `.NOTES` fields.
+- `Tests/Behavior.Tests.ps1` runs copies of the scripts with mocks, the Pester test drive and the temporary registry of Pester. Add a test here when a script deletes, uninstalls or changes something. Never call a real tenant, service or `HKLM:` path in a test.
 - Analyzer rules live in `PSScriptAnalyzerSettings.psd1`. Fix findings instead of excluding rules; exclude a rule only if it contradicts this file.
-- Requires Pester 5+ and PSScriptAnalyzer: `Install-Module -Name Pester, PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck`.
+- Requires Pester 5+ and PSScriptAnalyzer: `Install-Module -Name Pester, PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck`. The GitHub workflow pins exact module versions and the commit of `actions/checkout`; update them on purpose and run the tests.
 - New checks that can be automated belong in `Tests/Scripts.Tests.ps1`.
 
 ## Principles
@@ -161,7 +162,7 @@ foreach ($Module in $RequiredModules) {
 - Collections are paged: always follow `@odata.nextLink`. Copy the `Get-GraphCollection` helper below instead of writing a new one.
 - Escape user input in OData filters (`'` becomes `''`). In URIs for `Invoke-MgGraphRequest`, also encode the escaped value with `[uri]::EscapeDataString()`, otherwise a name like `R&D` breaks the query. The `-Filter` parameter of Graph cmdlets does not need this.
 - `Invoke-MgGraphRequest` returns hashtables: their `.Count` is the number of keys, not items. The items are in `$Response.value`; `@($Response).Count` is always 1.
-- Once connected, disconnect on every way out of the script: at the end and before each `exit`.
+- Use an open session if it has all required scopes, and leave it open. Otherwise connect with `-ContextScope Process`, so the sign-in of other PowerShell windows is kept, and disconnect on every way out of the script: at the end and before each `exit`.
 
 ```powershell
 function Get-GraphCollection {
@@ -200,6 +201,6 @@ function Get-GraphCollection {
 - [ ] Every `catch` block is reachable (`-ErrorAction Stop`).
 - [ ] `.Count` is only used on arrays (`@(...)`), never on a Graph response or a possible `$null`.
 - [ ] Native commands are checked with `$LASTEXITCODE`.
-- [ ] Graph scripts disconnect before every `exit`.
+- [ ] Graph scripts disconnect their own session before every `exit`.
 - [ ] No overwritten automatic variables, no aliases, ASCII only.
 - [ ] Layout, regions, help block, output tags and comments follow this file.

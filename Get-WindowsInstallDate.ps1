@@ -14,15 +14,19 @@
     2. CIM/WMI (install date of the running OS)
     3. systeminfo (English Windows with M/d/yyyy date format only)
 
+    The output shows which method was used. Methods 2 and 3 return the date of the last feature
+    update if the data of previous installations is missing.
+
 .EXAMPLE
     .\Get-WindowsInstallDate.ps1
     Displays the Windows installation date in yyyy-MM-dd format.
 
 .NOTES
-    Author:     Christian Kumpfmueller, Claude Opus 5.5 High
-    Date:       2026-12-10
+    Author:     Christian Kumpfmueller, Claude Opus 5.5 High, Claude Opus 5.6
+    Date:       2026-12-22
     Changelog:  v1.0 - Initial version
                 v1.1 - Oldest registry entry used, UTC conversion fixed, admin rights no longer required, Get-Help fixed
+                v1.2 - Method shown, warning if the date may be that of a feature update
 #>
 
 [CmdletBinding()]
@@ -35,13 +39,17 @@ function Get-WindowsInstallDate {
     try {
         $RegPath = "HKLM:\SYSTEM\Setup\Source*"
         if (Test-Path $RegPath) {
-            $RegDate = (Get-ItemProperty -Path $RegPath).InstallDate |
+            $RegDate = (Get-ItemProperty -Path $RegPath -ErrorAction Stop).InstallDate |
                 Sort-Object |
                 Select-Object -First 1
 
             if ($RegDate) {
                 # InstallDate is stored as Unix time in UTC.
-                return [DateTimeOffset]::FromUnixTimeSeconds($RegDate).LocalDateTime
+                return [PSCustomObject]@{
+                    Date       = [DateTimeOffset]::FromUnixTimeSeconds($RegDate).LocalDateTime
+                    Method     = "registry, oldest previous installation"
+                    IsOriginal = $true
+                }
             }
         }
     }
@@ -53,7 +61,11 @@ function Get-WindowsInstallDate {
     try {
         $CimDate = (Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).InstallDate
         if ($CimDate) {
-            return $CimDate
+            return [PSCustomObject]@{
+                Date       = $CimDate
+                Method     = "CIM, running Windows"
+                IsOriginal = $false
+            }
         }
     }
     catch {
@@ -64,7 +76,11 @@ function Get-WindowsInstallDate {
     try {
         $SysInfo = systeminfo | Select-String "Original Install Date"
         if ($SysInfo -match "\d{1,2}/\d{1,2}/\d{4}") {
-            return [datetime]::ParseExact($Matches[0], "M/d/yyyy", [cultureinfo]::InvariantCulture)
+            return [PSCustomObject]@{
+                Date       = [datetime]::ParseExact($Matches[0], "M/d/yyyy", [cultureinfo]::InvariantCulture)
+                Method     = "systeminfo, running Windows"
+                IsOriginal = $false
+            }
         }
     }
     catch {
@@ -78,11 +94,14 @@ function Get-WindowsInstallDate {
 # --------------------------------------------------------------------------------------------------
 #region Main
 try {
-    $InstallDate = Get-WindowsInstallDate
-    Write-Host "[SUCCESS] Windows installation date: $($InstallDate.ToString("yyyy-MM-dd"))" -ForegroundColor Green
+    $Result = Get-WindowsInstallDate
+    Write-Host "[SUCCESS] Windows installation date: $($Result.Date.ToString("yyyy-MM-dd")) ($($Result.Method))" -ForegroundColor Green
 }
 catch {
     Write-Host "[ERROR] $_" -ForegroundColor Red
     exit 1
+}
+if (-not $Result.IsOriginal) {
+    Write-Host "[WARNING] No previous installation found. If a feature update was installed, this may be its date instead." -ForegroundColor Yellow
 }
 #endregion

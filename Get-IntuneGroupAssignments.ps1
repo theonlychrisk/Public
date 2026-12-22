@@ -2,7 +2,17 @@
 
 <#
 .SYNOPSIS
-    Shows all Intune assignments (included and excluded) for an Entra ID group.
+    Shows the direct Intune assignments (included and excluded) of an Entra ID group.
+
+.DESCRIPTION
+    Lists policies, apps, scripts, update profiles, enrollment configurations and Autopilot profiles
+    that are assigned to the group itself.
+
+    Assignments to "All users", "All devices" and to groups that contain this group are not listed,
+    although they also apply to its members. An empty result does not prove that a group is unused.
+
+    A Microsoft Graph session that is already open in this window is used if it has all required
+    permissions, and stays open. The exit code is 1 if a section could not be queried.
 
 .NOTES
     Author:     Christian Kumpfmueller, Claude Opus 5.5 High, Claude Opus 5.6
@@ -13,6 +23,8 @@
                 v1.2 - Exclusions marked separately, Get-Help fixed
                 v1.3 - Script stops if a module cannot be loaded, failed group lookup no longer reported as "not found"
                 v1.4 - Permission for scripts added, Microsoft.Graph.Groups no longer required (version conflicts)
+                v1.5 - Update profiles, enrollment configurations and macOS scripts added, limits of the result shown,
+                       exit code 1 if a section fails, fewer permissions, existing Graph session kept
 #>
 
 [CmdletBinding()]
@@ -85,6 +97,13 @@ function Write-AssignmentSection {
         }
     }
 }
+
+function Disconnect-OwnSession {
+    if ($IsOwnSession) {
+        Disconnect-MgGraph | Out-Null
+        Write-Host "`n[INFO] Disconnected from Microsoft Graph." -ForegroundColor Cyan
+    }
+}
 #endregion
 
 # --------------------------------------------------------------------------------------------------
@@ -115,17 +134,30 @@ foreach ($Module in $RequiredModules) {
 
 # --------------------------------------------------------------------------------------------------
 #region Connect to Microsoft Graph
+$RequiredScopes = @(
+    "GroupMember.Read.All",
+    "DeviceManagementServiceConfig.Read.All",
+    "DeviceManagementApps.Read.All",
+    "DeviceManagementConfiguration.Read.All",
+    "DeviceManagementScripts.Read.All"
+)
+
 try {
-    Write-Host "[INFO] Connecting to Microsoft Graph - please check for an authentication window." -ForegroundColor Cyan
-    Connect-MgGraph -Scopes @(
-        "Group.Read.All",
-        "DeviceManagementManagedDevices.Read.All",
-        "DeviceManagementServiceConfig.Read.All",
-        "DeviceManagementApps.Read.All",
-        "DeviceManagementConfiguration.Read.All",
-        "DeviceManagementScripts.Read.All"
-    ) -NoWelcome -ErrorAction Stop
-    Write-Host "[SUCCESS] Connected to Microsoft Graph." -ForegroundColor Green
+    $Context = Get-MgContext -ErrorAction Stop
+    $MissingScopes = @($RequiredScopes | Where-Object { $Context.Scopes -notcontains $_ })
+    $IsOwnSession = $MissingScopes.Count -gt 0
+    if ($IsOwnSession) {
+        if ($Context) {
+            Write-Host "[WARNING] The open Microsoft Graph session lacks permissions and is replaced in this window." -ForegroundColor Yellow
+        }
+        Write-Host "[INFO] Connecting to Microsoft Graph - please check for an authentication window." -ForegroundColor Cyan
+        # The scope Process keeps the sign-in of other PowerShell windows, which Disconnect-MgGraph would clear otherwise.
+        Connect-MgGraph -Scopes $RequiredScopes -ContextScope Process -NoWelcome -ErrorAction Stop
+        Write-Host "[SUCCESS] Connected to Microsoft Graph." -ForegroundColor Green
+    }
+    else {
+        Write-Host "[INFO] Using the open Microsoft Graph session of $($Context.Account) (tenant $($Context.TenantId))." -ForegroundColor Cyan
+    }
 }
 catch {
     Write-Host "[ERROR] Failed to connect to Microsoft Graph: $_" -ForegroundColor Red
@@ -144,17 +176,17 @@ try {
 }
 catch {
     Write-Host "[ERROR] Failed to look up group '$GroupName': $_" -ForegroundColor Red
-    Disconnect-MgGraph | Out-Null
+    Disconnect-OwnSession
     exit 1
 }
 if ($Groups.Count -eq 0) {
     Write-Host "[ERROR] Group '$GroupName' not found." -ForegroundColor Red
-    Disconnect-MgGraph | Out-Null
+    Disconnect-OwnSession
     exit 1
 }
 if ($Groups.Count -gt 1) {
     Write-Host "[ERROR] Found $($Groups.Count) groups matching '$GroupName'. Please use a unique name." -ForegroundColor Red
-    Disconnect-MgGraph | Out-Null
+    Disconnect-OwnSession
     exit 1
 }
 $Group = $Groups[0]
@@ -179,6 +211,7 @@ $Sections = [ordered]@{
     "Autopilot Deployment Profiles"  = 'https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeploymentProfiles?$expand=assignments'
 }
 
+$FailedCount = 0
 foreach ($Section in $Sections.GetEnumerator()) {
     try {
         $Results = @(foreach ($Item in Get-GraphCollection -Uri $Section.Value) {
@@ -188,33 +221,46 @@ foreach ($Section in $Sections.GetEnumerator()) {
     }
     catch {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
+        $FailedCount++
     }
 }
 #endregion
 
 # --------------------------------------------------------------------------------------------------
-#region Scripts
-$ScriptSections = [ordered]@{
-    "Remediation Scripts" = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts"
-    "Platform Scripts"    = "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts"
+#region Scripts, Update Profiles and Enrollment
+# Microsoft documents the assignments of these types only as a separate request per item.
+$DetailSections = [ordered]@{
+    "Remediation Scripts"       = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts"
+    "Platform Scripts"          = "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts"
+    "macOS Shell Scripts"       = "https://graph.microsoft.com/beta/deviceManagement/deviceShellScripts"
+    "macOS Custom Attributes"   = "https://graph.microsoft.com/beta/deviceManagement/deviceCustomAttributeShellScripts"
+    "Feature Update Profiles"   = "https://graph.microsoft.com/beta/deviceManagement/windowsFeatureUpdateProfiles"
+    "Quality Update Profiles"   = "https://graph.microsoft.com/beta/deviceManagement/windowsQualityUpdateProfiles"
+    "Driver Update Profiles"    = "https://graph.microsoft.com/beta/deviceManagement/windowsDriverUpdateProfiles"
+    "Enrollment Configurations" = "https://graph.microsoft.com/beta/deviceManagement/deviceEnrollmentConfigurations"
 }
 
-foreach ($Section in $ScriptSections.GetEnumerator()) {
+foreach ($Section in $DetailSections.GetEnumerator()) {
     try {
-        $Results = @(foreach ($Script in Get-GraphCollection -Uri $Section.Value) {
-            $Assignments = Get-GraphCollection -Uri "$($Section.Value)/$($Script.id)/assignments"
-            Get-AssignmentResult -Item $Script -Assignments $Assignments -GroupId $Group.id
+        $Results = @(foreach ($Item in Get-GraphCollection -Uri $Section.Value) {
+            $Assignments = Get-GraphCollection -Uri "$($Section.Value)/$($Item.id)/assignments"
+            Get-AssignmentResult -Item $Item -Assignments $Assignments -GroupId $Group.id
         })
         Write-AssignmentSection -Title $Section.Key -Results $Results
     }
     catch {
         Write-Host "`n[WARNING] Failed to query $($Section.Key): $_" -ForegroundColor Yellow
+        $FailedCount++
     }
 }
 #endregion
 
 # --------------------------------------------------------------------------------------------------
-#region Disconnect from Microsoft Graph
-Disconnect-MgGraph | Out-Null
-Write-Host "`n[INFO] Disconnected from Microsoft Graph." -ForegroundColor Cyan
+#region Summary
+Disconnect-OwnSession
+Write-Host "`n[INFO] Only direct assignments are listed. Assignments to 'All users', 'All devices' and parent groups are not included." -ForegroundColor Cyan
+if ($FailedCount -gt 0) {
+    Write-Host "[ERROR] $FailedCount section(s) could not be queried. The result is incomplete." -ForegroundColor Red
+    exit 1
+}
 #endregion
