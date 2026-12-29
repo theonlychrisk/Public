@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-latest
     steps:
       # Pinned to a commit, because a tag can be moved to other code.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Windows PowerShell 5.1 is the target version of all scripts. The module versions are pinned.
       - name: Install test modules
